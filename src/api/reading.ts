@@ -47,8 +47,9 @@ export async function requestReading(payload: ReadingPayload): Promise<string> {
     try {
       data = JSON.parse(raw) as { ok?: boolean; text?: string; error?: string };
     } catch {
-      // 本地 `npm run dev` 没有 Functions，/api/reading 会落回 index.html。
-      throw new Error('本地开发没有后端：请用 npm run build 后再 wrangler pages dev dist。');
+      // 这个地址没有接后端（例如 GitHub Pages 镜像、或本地 npm run dev）。
+      console.warn('[reading] /api/reading 没有返回 JSON：本地请用 wrangler pages dev dist。');
+      throw new Error('这个地址没有接解读后端。');
     }
 
     if (!res.ok || !data || !data.ok || !data.text) {

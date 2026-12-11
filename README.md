@@ -42,3 +42,15 @@ npm run typecheck  # 仅类型检查
 - 禁止逐帧同步状态到 React；禁止在帧循环内分配对象
 - 禁止引入通用物理引擎（Matter/Cannon/Rapier 等）
 - 牌是唯一视觉焦点：背景亮度恒低于牌面
+
+## 解读后端（Cloudflare Pages Functions）
+
+`functions/api/reading.ts` → `POST /api/reading`，三张牌揭晓后由前端调用。
+
+- 密钥只存在 Pages 项目的环境变量里（`DEEPSEEK_API_KEY`，secret_text），浏览器拿不到
+- 可选变量：`DEEPSEEK_MODEL`（默认 `deepseek-chat`）、`DEEPSEEK_BASE`（默认 `https://api.deepseek.com`）
+- 请求体：`{ question, cards: [{ name, orientation: '正位'|'逆位', position }], forWhom: 'self'|'other' }`
+- 返回：`{ ok: true, text }` 或 `{ ok: false, error }`
+- 本地联调没有 Functions，需要先 `npm run build`，再 `npx wrangler pages dev dist` 并把 key 放进 `.dev.vars`
+
+线上：https://tarot-table-8u5.pages.dev （GitHub Pages 上的 `tarot-table` 站是纯静态镜像，没有后端）
