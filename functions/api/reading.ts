@@ -4,8 +4,10 @@
  * 为什么放在服务端：
  *   1. DeepSeek 的 key 只存在 Pages 的环境变量里（secret_text），前端拿不到；
  *   2. 系统提示词与温度等参数留在这里，浏览器改不了；
- *   3. 同源调用，不需要 CORS、不暴露第三方域名。
+ *   3. 同源调用 + 令牌 + 限额（见 _lib.ts），只给本站用。
  */
+
+import { type Env, corsFor, guard, json, preflight } from './_lib';
 
 type Orientation = '正位' | '逆位';
 
@@ -21,12 +23,6 @@ interface ReadingBody {
   forWhom?: 'self' | 'other';
 }
 
-interface Env {
-  DEEPSEEK_API_KEY?: string;
-  DEEPSEEK_MODEL?: string;
-  DEEPSEEK_BASE?: string;
-}
-
 const SYSTEM_PROMPT = `你是「深夜塔罗」牌桌上的解牌人。你说话克制、具体、不说套话，也不吓人。
 
 规则：
@@ -37,30 +33,28 @@ const SYSTEM_PROMPT = `你是「深夜塔罗」牌桌上的解牌人。你说话
 5. 不做医疗、法律、投资承诺；不预测具体日期；不出现「亲爱的」「宝子」这类称呼。
 6. 全文控制在 400 字以内，用简体中文，段落之间空一行，不要输出 Markdown 标题或列表符号。`;
 
-const json = (body: unknown, status = 200): Response =>
-  new Response(JSON.stringify(body), {
-    status,
-    headers: {
-      'content-type': 'application/json; charset=utf-8',
-      'cache-control': 'no-store',
-    },
-  });
-
 export async function onRequestPost(context: {
   request: Request;
   env: Env;
 }): Promise<Response> {
   const { request, env } = context;
+  const cors = corsFor(request, env);
+
+  const pre = preflight(request, env);
+  if (pre) return pre;
+
+  const gate = await guard(request, env);
+  if (!gate.ok) return gate.response;
 
   if (!env.DEEPSEEK_API_KEY) {
-    return json({ ok: false, error: '后端还没配置 DEEPSEEK_API_KEY。' }, 500);
+    return json({ ok: false, error: '后端还没配置 DEEPSEEK_API_KEY。' }, 500, cors);
   }
 
   let body: ReadingBody;
   try {
     body = (await request.json()) as ReadingBody;
   } catch {
-    return json({ ok: false, error: '请求体不是合法 JSON。' }, 400);
+    return json({ ok: false, error: '请求体不是合法 JSON。' }, 400, cors);
   }
 
   const question = (body.question ?? '').trim().slice(0, 200);
@@ -68,7 +62,7 @@ export async function onRequestPost(context: {
   const forWhom = body.forWhom === 'other' ? '他人' : '自己';
 
   if (cards.length === 0) {
-    return json({ ok: false, error: '缺少牌面。' }, 400);
+    return json({ ok: false, error: '缺少牌面。' }, 400, cors);
   }
 
   const cardLines = cards
@@ -114,10 +108,7 @@ export async function onRequestPost(context: {
 
     if (!res.ok) {
       const detail = (await res.text()).slice(0, 300);
-      return json(
-        { ok: false, error: `解读服务返回 ${res.status}`, detail },
-        res.status === 401 ? 502 : 502,
-      );
+      return json({ ok: false, error: `解读服务返回 ${res.status}`, detail }, 502, cors);
     }
 
     const data = (await res.json()) as {
@@ -126,21 +117,28 @@ export async function onRequestPost(context: {
     const text = data.choices?.[0]?.message?.content?.trim() ?? '';
 
     if (!text) {
-      return json({ ok: false, error: '解读服务返回了空内容。' }, 502);
+      return json({ ok: false, error: '解读服务返回了空内容。' }, 502, cors);
     }
 
-    return json({ ok: true, text });
+    return json({ ok: true, text }, 200, cors);
   } catch (err) {
     const aborted = err instanceof Error && err.name === 'AbortError';
     return json(
       { ok: false, error: aborted ? '解读超时，请再试一次。' : '解读服务暂时不可用。' },
       504,
+      cors,
     );
   } finally {
     clearTimeout(timer);
   }
 }
 
-export function onRequestGet(): Response {
-  return json({ ok: false, error: '请用 POST 调用 /api/reading。' }, 405);
+export async function onRequest(context: { request: Request; env: Env }): Promise<Response> {
+  const pre = preflight(context.request, context.env);
+  if (pre) return pre;
+  return json(
+    { ok: false, error: '请用 POST 调用 /api/reading。' },
+    405,
+    corsFor(context.request, context.env),
+  );
 }
