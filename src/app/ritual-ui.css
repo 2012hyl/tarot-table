@@ -1,0 +1,232 @@
+/* 仪式步骤 UI 整流：把演示页式的开发台外观，统一成主站「深夜书房」质感。
+   逻辑不动，只改呈现。作用域限定在 .ritualShell 内，避免影响演示页。 */
+
+.ritualShell .panel {
+  background: transparent;
+  border: none;
+  padding: 0;
+  margin: 0 auto;
+  max-width: 880px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 含画布的步骤（洗牌等）：画布铺满，去除居中窄盒 */
+.ritualShell:has(.canvasBox) .panel {
+  max-width: none;
+  justify-content: center;
+}
+
+.ritualShell .panel h2 {
+  display: none; /* 开发台标题藏起来，由顶部仪式标题代替 */
+}
+
+.ritualShell .panel .muted {
+  text-align: center;
+  color: #8a7f70;
+  max-width: 720px;
+  margin: 8px auto;
+  line-height: 1.8;
+}
+
+.ritualShell .shuffleHead,
+.ritualShell .cutHead {
+  justify-content: center;
+  margin-bottom: 16px;
+  text-align: center;
+}
+
+.ritualShell .pill {
+  color: #c6a15b;
+  font-size: 16px;
+  letter-spacing: 0.18em;
+  line-height: 1.7;
+  max-width: 88vw;
+}
+
+.ritualShell .row {
+  justify-content: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.ritualShell .row button,
+.ritualShell .shuffleFoot button {
+  background: rgba(198, 161, 91, 0.13);
+  border: 1px solid rgba(198, 161, 91, 0.55);
+  color: #c6a15b;
+  border-radius: 999px;
+  padding: 9px 18px;
+  letter-spacing: 0.1em;
+  font-size: 13px;
+}
+
+.ritualShell .row button:hover:not(:disabled),
+.ritualShell .shuffleFoot button:hover {
+  background: rgba(198, 161, 91, 0.28);
+}
+
+.ritualShell .row button.primary,
+.ritualShell .shuffleFoot button.primary {
+  background: rgba(198, 161, 91, 0.28);
+  border-color: #c6a15b;
+}
+
+.ritualShell .modeToggle {
+  display: inline-flex;
+  align-items: center;
+  color: #a8b0b8;
+  cursor: pointer;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  border: 1px solid rgba(168, 176, 184, 0.24);
+  border-radius: 999px;
+  padding: 7px 16px;
+  background: rgba(0, 0, 0, 0.15);
+}
+
+.ritualShell .modeToggle input {
+  display: none;
+}
+
+.ritualShell .modeToggle:has(input:checked) {
+  border-color: #c6a15b;
+  color: #c6a15b;
+}
+
+.ritualShell .canvasBox {
+  width: 100%;
+  max-width: none;
+  min-height: 66vh;
+  margin: 4px 0 0;
+  background: linear-gradient(180deg, #171310 0%, #100b07 100%);
+  border: 1px solid rgba(198, 161, 91, 0.14);
+  border-radius: 16px;
+  box-shadow: inset 0 0 90px rgba(0, 0, 0, 0.5), 0 24px 60px -40px rgba(0, 0, 0, 0.9);
+  overflow: hidden;
+}
+
+.ritualShell .board.dark {
+  max-width: 840px;
+  margin: 12px auto 0;
+  border-radius: 16px;
+}
+
+.ritualShell .spreadPick {
+  justify-content: center;
+}
+
+.ritualShell .spreadPick label {
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.15);
+}
+
+.ritualShell .orderLine {
+  justify-content: center;
+}
+
+.ritualShell .dfEmpty {
+  background: rgba(0, 0, 0, 0.18);
+}
+
+/* 洗牌“透明”：保留身后老的牌桌背景，只浮出洗牌牌叠 */
+.shuffleGhost {
+  background: transparent !important;
+  padding: 0 !important;
+}
+
+.shuffleGhost .top {
+  position: absolute;
+  top: 12px;
+  left: 18px;
+  z-index: 6;
+}
+
+.shuffleGhost .stepName,
+.shuffleGhost .question {
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+}
+
+/* 主流程里洗牌要铺满整屏：画布绝对铺底，按钮浮在下方，避免 100vh 叠加后按钮被顶出屏幕 */
+.shuffleGhost {
+  height: 100vh;
+  overflow: hidden;
+  position: relative;
+  padding: 16px 20px 0 !important;
+}
+
+.shuffleGhost > header {
+  position: relative;
+  z-index: 7;
+  max-width: none;
+  margin: 0;
+}
+
+.shuffleGhost .panel {
+  position: absolute;
+  inset: 0;
+  height: auto;
+  justify-content: flex-start;
+}
+
+.shuffleGhost .shuffleHead {
+  display: none;
+}
+
+.shuffleGhost .panel > .muted {
+  display: none;
+}
+
+.shuffleGhost .canvasBox {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
+  height: auto;
+  flex: none;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  border-radius: 0;
+}
+
+.shuffleGhost .shuffleFoot {
+  position: absolute;
+  left: 50%;
+  bottom: 44px;
+  transform: translateX(-50%);
+  z-index: 5;
+  margin: 0;
+  gap: 14px;
+  background: rgba(12, 9, 6, 0.55);
+  border: 1px solid rgba(198, 161, 91, 0.22);
+  border-radius: 999px;
+  padding: 8px 10px;
+  backdrop-filter: blur(8px);
+}
+
+.shuffleGhost .shuffleFoot button {
+  background: transparent;
+  border: 1px solid rgba(198, 161, 91, 0.35);
+  color: #c9ad74;
+  border-radius: 999px;
+  padding: 9px 20px;
+  letter-spacing: 0.14em;
+  font-size: 13px;
+  transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.shuffleGhost .shuffleFoot button.primary {
+  background: rgba(198, 161, 91, 0.2);
+  border-color: rgba(224, 190, 122, 0.7);
+  color: #f0d69c;
+}
+
+.shuffleGhost .shuffleFoot button:hover:not(:disabled) {
+  background: rgba(198, 161, 91, 0.26);
+  color: #f2ddae;
+}
+
+.shuffleGhost .shuffleFoot button:disabled {
+  opacity: 0.45;
+}

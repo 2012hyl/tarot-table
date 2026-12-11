@@ -1,0 +1,636 @@
+/* 设念 · 卷轴（三段式：木杆 + 羊皮纸 + 火漆印章）
+   配色遵循规范：纸 #E8D5A3→#D9C48F · 做旧 #B49A6A · 木 #5C3A21/#3E2715 · 墨 #3D2B1F */
+
+.wrap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 6;
+  padding-top: 6vh;
+}
+
+.backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: auto;
+  border: none;
+  background: rgba(10, 7, 4, 0.42);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+  cursor: default;
+  opacity: 0;
+  animation: fadeIn 0.5s ease forwards;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ── 卷轴主体 ── */
+.scroll {
+  position: relative;
+  width: min(560px, 84vw);
+  height: clamp(300px, 46vh, 400px);
+  pointer-events: auto;
+}
+
+/* 木杆：默认叠在中央（收拢），展开时向两端分离 */
+.rod {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  height: 18px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, #5c3a21 0%, #6b452a 28%, #4a2f1c 68%, #3e2715 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 220, 170, 0.16), 0 6px 12px -6px rgba(0, 0, 0, 0.6);
+  transition: top 0.72s cubic-bezier(0.22, 0.61, 0.36, 1),
+    bottom 0.72s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+.rodTop {
+  top: calc(50% - 9px);
+}
+
+.rodBottom {
+  bottom: calc(50% - 9px);
+}
+
+.open .rodTop {
+  top: 0;
+}
+
+.open .rodBottom {
+  bottom: 0;
+}
+
+/* 轴头 */
+.rodCap {
+  position: absolute;
+  top: 50%;
+  left: -12px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  transform: translateY(-50%);
+  background: radial-gradient(circle at 34% 28%, #8a5a33, #5c3a21 52%, #3e2715);
+  box-shadow: inset 0 1px 1px rgba(255, 220, 170, 0.22), 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+
+.rodCapRight {
+  left: auto;
+  right: -12px;
+}
+
+/* ── 羊皮纸 ── */
+.paper {
+  position: absolute;
+  top: 16px;
+  bottom: 16px;
+  left: 4px;
+  right: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  background: linear-gradient(180deg, #e8d5a3 0%, #e6d19b 46%, #d9c48f 100%),
+    repeating-linear-gradient(90deg, rgba(122, 92, 52, 0.05) 0 1px, transparent 1px 3px);
+  box-shadow: inset 0 0 46px rgba(180, 154, 106, 0.62), 0 22px 46px -26px rgba(0, 0, 0, 0.65);
+  transform: scaleY(0);
+  opacity: 0;
+  transform-origin: 50% 50%;
+  transition: transform 0.78s cubic-bezier(0.22, 1.08, 0.26, 1), opacity 0.6s ease-out;
+}
+
+.open .paper {
+  transform: scaleY(1);
+  opacity: 1;
+}
+
+/* 纸面污渍（径向晕染） */
+.paper::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(180px 120px at 16% 24%, rgba(180, 154, 106, 0.5), transparent 70%),
+    radial-gradient(150px 100px at 84% 30%, rgba(180, 154, 106, 0.4), transparent 72%),
+    radial-gradient(220px 140px at 50% 86%, rgba(160, 132, 86, 0.42), transparent 70%);
+  mix-blend-mode: multiply;
+}
+
+/* 纸面颗粒噪点（SVG feTurbulence） */
+.paperNoise {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.62;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)' opacity='0.22'/%3E%3C/svg%3E");
+}
+
+/* 上/下做旧毛边 */
+.paper::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 10px;
+  pointer-events: none;
+  background: linear-gradient(180deg, rgba(180, 154, 106, 0.55), transparent);
+  mask-image: linear-gradient(180deg, #000 12%, transparent);
+  -webkit-mask-image: linear-gradient(180deg, #000 12%, transparent);
+}
+
+.ornEng {
+  margin: 18px 0 2px;
+  font-family: 'IM Fell English', 'Cinzel', Georgia, serif;
+  font-size: 13px;
+  letter-spacing: 0.42em;
+  text-transform: uppercase;
+  color: #8a6f44;
+}
+
+.ornZh {
+  margin: 0;
+  font-family: var(--font-zh);
+  font-size: 18px;
+  letter-spacing: 0.6em;
+  text-indent: 0.6em;
+  color: #3d2b1f;
+}
+
+/* 输入：直接写在纸上 */
+.input {
+  margin-top: 26px;
+  width: 86%;
+  background: transparent;
+  border: none;
+  outline: none;
+  text-align: center;
+  font-family: var(--font-zh);
+  font-size: 22px;
+  letter-spacing: 0.08em;
+  color: #3d2b1f;
+  caret-color: #3d2b1f;
+}
+
+.input::placeholder {
+  color: rgba(61, 43, 31, 0.38);
+  font-size: 15px;
+  letter-spacing: 0.12em;
+}
+
+.verdict,
+.verdictEmpty {
+  min-height: 20px;
+  margin: 14px 0 0;
+  font-family: var(--font-zh);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  color: #8b1a1a;
+}
+
+.verdictEmpty {
+  opacity: 0;
+}
+
+/* ── 火漆印章（确认按钮） ── */
+.seal {
+  margin-top: 16px;
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  border: none;
+  cursor: pointer;
+  background: radial-gradient(circle at 34% 26%, #a32727, #8b1a1a 46%, #6d1212 100%);
+  box-shadow: inset 0 2px 3px rgba(255, 180, 120, 0.35), inset 0 -6px 10px rgba(0, 0, 0, 0.35),
+    0 10px 18px -8px rgba(0, 0, 0, 0.6);
+  display: grid;
+  place-items: center;
+  transition: transform 0.18s ease;
+}
+
+.seal:hover {
+  transform: translateY(-2px) scale(1.03);
+}
+
+.seal:active {
+  transform: scale(0.94);
+}
+
+.sealGlyph {
+  font-size: 26px;
+  line-height: 1;
+  color: #e6c069;
+  text-shadow: 0 1px 0 rgba(255, 230, 150, 0.4), 0 -1px 1px rgba(0, 0, 0, 0.4);
+}
+
+/* ── 收起态小签 ── */
+.capsule {
+  pointer-events: auto;
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: none;
+  cursor: pointer;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(38, 28, 20, 0.86);
+  box-shadow: inset 0 0 0 1px rgba(198, 161, 91, 0.35);
+  color: var(--paper);
+  font-family: var(--font-zh);
+  transition: transform 0.2s ease;
+}
+
+.capsule:hover {
+  transform: translateX(-50%) translateY(-1px);
+}
+
+.capsuleKicker {
+  font-size: 11px;
+  letter-spacing: 0.3em;
+  color: var(--gold);
+}
+
+.capsuleText {
+  font-size: 13px;
+  letter-spacing: 0.05em;
+  color: var(--paper);
+  max-width: 46vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.capsuleHint {
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--silver);
+  opacity: 0.7;
+}
+
+.capsuleIdle .capsuleText {
+  color: var(--paper);
+  opacity: 0.75;
+}
+
+/* ─────────────────────
+   质感加强：更粗卷杆 + 更强做旧 + 更明确的展开
+   ───────────────────── */
+.rod {
+  height: 22px;
+}
+
+.rodTop {
+  top: calc(50% - 11px);
+}
+
+.rodBottom {
+  bottom: calc(50% - 11px);
+}
+
+.rodCap {
+  width: 30px;
+  height: 30px;
+  left: -14px;
+}
+
+.rodCapRight {
+  left: auto;
+  right: -14px;
+}
+
+/* 污渍与焦边更明显：四角深褐 + 中央旧斑 */
+.paper::before {
+  background:
+    radial-gradient(120px 90px at 12% 14%, rgba(150, 118, 74, 0.62), transparent 72%),
+    radial-gradient(120px 90px at 88% 18%, rgba(150, 118, 74, 0.52), transparent 72%),
+    radial-gradient(160px 110px at 88% 88%, rgba(146, 112, 68, 0.6), transparent 70%),
+    radial-gradient(150px 100px at 10% 90%, rgba(146, 112, 68, 0.55), transparent 70%),
+    radial-gradient(220px 140px at 50% 50%, rgba(120, 90, 52, 0.26), transparent 72%);
+}
+
+/* 展开：CSS 动画（不依赖元素是否提前渲染过，类一加上必然从 0% 完整播放） */
+.open .rodTop {
+  top: 0;
+  animation: rodOutTop 1.6s cubic-bezier(0.25, 0.7, 0.25, 1) forwards;
+}
+
+.open .rodBottom {
+  bottom: 0;
+  animation: rodOutBottom 1.6s cubic-bezier(0.25, 0.7, 0.25, 1) forwards;
+}
+
+.open .paper {
+  transform: scaleY(1);
+  opacity: 1;
+  animation: paperUnroll 1.7s cubic-bezier(0.22, 1.03, 0.24, 1) 0.14s forwards;
+}
+
+@keyframes rodOutTop {
+  from { top: calc(50% - 11px); }
+  to { top: 0; }
+}
+
+@keyframes rodOutBottom {
+  from { bottom: calc(50% - 11px); }
+  to { bottom: 0; }
+}
+
+@keyframes paperUnroll {
+  0% { transform: scaleY(0); opacity: 0; }
+  100% { transform: scaleY(1); opacity: 1; }
+}
+
+/* ─────────────────────────────────────────────
+   羊皮纸优化（v2）：折痕 / 焦角 / 墨线 / 替谁占卜 / 印章行
+   ───────────────────────────────────────────── */
+.scroll {
+  width: min(580px, 86vw);
+  height: clamp(330px, 50vh, 432px);
+}
+
+.paperCrease {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.5;
+  mix-blend-mode: multiply;
+  background:
+    linear-gradient(90deg, transparent 27.6%, rgba(120, 90, 52, 0.16) 28%, rgba(120, 90, 52, 0.05) 28.4%, transparent 29%),
+    linear-gradient(180deg, transparent 61.4%, rgba(120, 90, 52, 0.13) 62%, rgba(120, 90, 52, 0.04) 62.5%, transparent 63%);
+}
+
+/* 四角焦黄 */
+.paperCorner {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(90px 70px at 0% 0%, rgba(122, 92, 52, 0.32), transparent 70%),
+    radial-gradient(90px 70px at 100% 0%, rgba(122, 92, 52, 0.28), transparent 70%),
+    radial-gradient(110px 80px at 0% 100%, rgba(122, 92, 52, 0.3), transparent 72%),
+    radial-gradient(110px 80px at 100% 100%, rgba(122, 92, 52, 0.26), transparent 72%);
+}
+
+/* 书写行：输入 + 墨线 */
+.lineWrap {
+  position: relative;
+  width: 86%;
+  margin-top: 16px;
+}
+
+.input {
+  margin-top: 0;
+  width: 100%;
+  font-size: 21px;
+  line-height: 1.5;
+  min-height: 34px;
+  background: transparent;
+}
+
+.input::placeholder {
+  font-size: 14px;
+  letter-spacing: 0.14em;
+}
+
+.inkLine {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -4px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(61, 43, 31, 0.45) 18%, rgba(61, 43, 31, 0.45) 82%, transparent);
+  opacity: 0.75;
+}
+
+/* 替谁占卜 */
+.whoRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  width: 86%;
+}
+
+.whoLabel {
+  font-family: var(--font-zh);
+  font-size: 11px;
+  letter-spacing: 0.3em;
+  color: #8a6f44;
+}
+
+.whoChip {
+  border: 1px solid rgba(122, 92, 52, 0.42);
+  background: rgba(61, 43, 31, 0.05);
+  color: #4a3624;
+  font-family: var(--font-zh);
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  padding: 5px 13px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background 0.25s ease, color 0.25s ease, border-color 0.25s ease, transform 0.15s ease;
+}
+
+.whoChip:hover {
+  background: rgba(61, 43, 31, 0.1);
+}
+
+.whoChipOn {
+  background: linear-gradient(180deg, #9c2020, #7d1515);
+  border-color: #6d1212;
+  color: #f0dcae;
+  box-shadow: inset 0 1px 0 rgba(255, 210, 150, 0.28), 0 2px 6px -3px rgba(0, 0, 0, 0.5);
+}
+
+.whoNote {
+  margin-left: auto;
+  font-family: var(--font-zh);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: rgba(61, 43, 31, 0.5);
+  white-space: nowrap;
+}
+
+/* 印章行 */
+.sealRow {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.seal {
+  margin-top: 0;
+}
+
+.sealHint {
+  font-family: var(--font-zh);
+  font-size: 10px;
+  letter-spacing: 0.26em;
+  color: rgba(61, 43, 31, 0.46);
+}
+
+/* 落印瞬间：纸面微沉、印章压下 */
+.sealing .paper {
+  animation: none;
+  transform: scaleY(1) translateY(3px);
+  filter: brightness(0.97);
+  transition: transform 0.32s ease, filter 0.32s ease;
+}
+
+.sealing .seal {
+  transform: scale(0.88);
+  transition: transform 0.3s cubic-bezier(0.3, 1.4, 0.4, 1);
+}
+
+/* 小签里的「替谁」 */
+.capsuleTag {
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  color: #d9b26a;
+  opacity: 0.9;
+}
+
+@media (max-width: 899px) {
+  .scroll {
+    width: min(540px, 92vw);
+    height: clamp(320px, 54vh, 420px);
+  }
+  .input {
+    font-size: 18px;
+  }
+  .whoNote {
+    display: none;
+  }
+}
+
+/* ─────────────────────────────────────────────
+   羊皮纸 v3：对比度 / 錾印双线 / 分隔饰纹
+   ───────────────────────────────────────────── */
+.paper {
+  background:
+    radial-gradient(120% 90% at 50% 8%, rgba(255, 248, 226, 0.5), transparent 60%),
+    linear-gradient(180deg, #ecd9ab 0%, #e3cd97 46%, #d1b881 100%);
+}
+
+/* 錾印双线内框 */
+.paperFrame {
+  position: absolute;
+  inset: 12px;
+  pointer-events: none;
+  border: 1px solid rgba(110, 82, 44, 0.34);
+  box-shadow: inset 0 0 0 3px rgba(236, 217, 171, 0.6), inset 0 0 0 4px rgba(110, 82, 44, 0.16);
+}
+
+.paperCrease {
+  opacity: 0.3;
+}
+
+.ornEng {
+  margin-top: 22px;
+  font-size: 12px;
+  letter-spacing: 0.5em;
+  color: #6d5430;
+  text-shadow: 0 1px 0 rgba(255, 250, 235, 0.55);
+}
+
+.ornZh {
+  font-size: 21px;
+  color: #2b1d12;
+  text-shadow: 0 1px 0 rgba(255, 250, 235, 0.5);
+}
+
+/* 标题下的分隔饰纹：细线 + 菱形 */
+.rule {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 176px;
+  height: 12px;
+  margin-top: 8px;
+  opacity: 0.75;
+}
+
+.rule::before,
+.rule::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(110, 82, 44, 0.55));
+}
+
+.rule::after {
+  background: linear-gradient(90deg, rgba(110, 82, 44, 0.55), transparent);
+}
+
+.rule i {
+  width: 5px;
+  height: 5px;
+  margin: 0 8px;
+  transform: rotate(45deg);
+  background: rgba(110, 82, 44, 0.6);
+}
+
+.input {
+  font-size: 22px;
+  color: #24170e;
+  text-shadow: 0 1px 0 rgba(255, 250, 235, 0.45);
+}
+
+.input::placeholder {
+  color: rgba(43, 29, 18, 0.48);
+  font-size: 14px;
+  letter-spacing: 0.16em;
+}
+
+.inkLine {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(61, 43, 31, 0.6) 16%, rgba(61, 43, 31, 0.6) 84%, transparent);
+}
+
+.whoLabel {
+  color: #6d5430;
+}
+
+.whoNote {
+  color: rgba(43, 29, 18, 0.62);
+}
+
+.verdict {
+  color: #8b1a1a;
+  font-size: 13px;
+}
+
+.seal {
+  width: 72px;
+  height: 72px;
+  box-shadow:
+    inset 0 2px 3px rgba(255, 180, 120, 0.35),
+    inset 0 -6px 10px rgba(0, 0, 0, 0.35),
+    0 0 0 1px rgba(96, 14, 14, 0.5),
+    0 12px 22px -10px rgba(0, 0, 0, 0.7);
+}
+
+.sealHint {
+  color: rgba(43, 29, 18, 0.6);
+  letter-spacing: 0.3em;
+}
+
+/* v3 收尾：落印行与底部包边留出呼吸 */
+.paper { padding-bottom: 36px; }
+.sealRow { margin-top: 10px; }
+.seal { width: 68px; height: 68px; }
+.sealHint { margin-top: 6px; }

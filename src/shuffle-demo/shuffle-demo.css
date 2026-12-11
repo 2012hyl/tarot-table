@@ -1,0 +1,299 @@
+/* 洗牌物理 + 智谱验证 · 独立演示样式 */
+
+.page {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 26px 18px 70px;
+  color: #ede4d6;
+  font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', SimSun, serif;
+}
+
+.title {
+  font-size: 21px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  color: #c6a15b;
+  margin: 0 0 4px;
+}
+
+.hint {
+  margin-left: 12px;
+  font-size: 12px;
+  font-weight: 400;
+  color: #8a7f70;
+}
+
+.panel {
+  margin-top: 20px;
+  padding: 16px 18px 18px;
+  border: 1px solid rgba(198, 161, 91, 0.2);
+  border-radius: 10px;
+  background: rgba(24, 18, 13, 0.72);
+}
+
+.panel h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  color: #c6a15b;
+}
+
+.muted {
+  font-size: 12px;
+  color: #8a7f70;
+  line-height: 1.6;
+}
+
+.small {
+  font-size: 11px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.row input.key,
+.row select {
+  background: rgba(10, 7, 5, 0.8);
+  border: 1px solid rgba(168, 176, 184, 0.3);
+  border-radius: 6px;
+  color: #ede4d6;
+  font-family: inherit;
+  font-size: 13px;
+  padding: 8px 10px;
+}
+
+.row input.key {
+  min-width: 280px;
+}
+
+.row select {
+  max-width: 320px;
+}
+
+.row button,
+.shuffleHead button {
+  background: rgba(198, 161, 91, 0.14);
+  border: 1px solid rgba(198, 161, 91, 0.55);
+  color: #c6a15b;
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.row button:hover:not(:disabled),
+.shuffleHead button:hover {
+  background: rgba(198, 161, 91, 0.28);
+}
+
+.row button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.error {
+  white-space: pre-wrap;
+  color: #d9827a;
+  font-size: 12px;
+  margin: 10px 0 0;
+  font-family: inherit;
+}
+
+.result {
+  white-space: pre-wrap;
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.8;
+  color: #e9dcbe;
+  background: rgba(10, 7, 5, 0.5);
+  border-radius: 6px;
+  padding: 10px 12px;
+}
+
+/* 洗牌 */
+.shuffleHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 6px 0 10px;
+}
+
+.shuffleFoot {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.shuffleFoot button.primary {
+  background: rgba(198, 161, 91, 0.28);
+  border-color: #c6a15b;
+}
+
+.modeToggle {
+  font-size: 12px;
+  color: #a8b0b8;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  cursor: pointer;
+}
+
+.modeToggle input {
+  accent-color: #c6a15b;
+}
+
+.pill {
+  font-size: 13px;
+  letter-spacing: 0.1em;
+  color: #a8b0b8;
+}
+
+.pill.shuffling {
+  color: #e6c069;
+}
+
+.pill.settled {
+  color: #9bc77a;
+}
+
+.canvasBox {
+  width: 100%;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(198, 161, 91, 0.15);
+  background: #171310;
+}
+
+/* ④ 抽牌 · 摆阵 */
+.spreadPick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 6px;
+}
+
+.spreadPick label {
+  font-size: 12px;
+  color: #a8b0b8;
+  border: 1px solid rgba(168, 176, 184, 0.2);
+  border-radius: 999px;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+
+.spreadPick label.active {
+  border-color: #c6a15b;
+  color: #c6a15b;
+}
+
+.spreadPick input {
+  display: none;
+}
+
+.board.dark {
+  position: relative;
+  height: 480px;
+  margin-top: 10px;
+  background:
+    radial-gradient(120% 120% at 50% 120%, rgba(60, 38, 22, 0.5), transparent 70%),
+    linear-gradient(180deg, #181009, #100b06);
+  border: 1px solid rgba(198, 161, 91, 0.12);
+}
+
+.dfSlot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.dfSlot.h .dfCard {
+  transform: rotate(90deg);
+}
+
+.dfCard {
+  width: 70px;
+  height: 118px;
+  border: none;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  position: relative;
+}
+
+.dfBack {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background:
+    radial-gradient(circle at 50% 38%, rgba(198, 161, 91, 0.22), transparent 60%),
+    linear-gradient(160deg, #201811, #2c2114 60%, #201811);
+  border: 1.5px solid rgba(198, 161, 91, 0.6);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5);
+}
+
+.dfBack i {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 34% 30%, #ffe9b0, #c6a15b 60%, #8f6f3e);
+}
+
+.dfFace {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #f0e4c4, #dfcba0);
+  border: 1.5px solid rgba(160, 120, 60, 0.6);
+  color: #3d2b1f;
+  text-align: center;
+}
+
+.dfFace b {
+  font-size: 12px;
+}
+
+.dfFace small {
+  font-size: 9px;
+  color: rgba(61, 43, 31, 0.65);
+}
+
+.dfFace em {
+  font-size: 9px;
+  font-style: normal;
+  color: #2e7d46;
+}
+
+.dfFace.rev em {
+  color: #a3322a;
+}
+
+.dfEmpty {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border: 1px dashed rgba(198, 161, 91, 0.3);
+  border-radius: 6px;
+  color: rgba(198, 161, 91, 0.55);
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  background: rgba(0, 0, 0, 0.12);
+}

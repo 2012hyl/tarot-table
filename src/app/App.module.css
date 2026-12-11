@@ -1,0 +1,6 @@
+.stage {
+  position: fixed;
+  inset: 0;
+  background: var(--ink);
+  overflow: hidden;
+}

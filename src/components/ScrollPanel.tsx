@@ -1,0 +1,188 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import styles from './ScrollPanel.module.css';
+import { useTarotStore } from '../store/tarotStore';
+import { validateQuestion } from '../logic/deck';
+
+const VERDICT_TEXT: Record<string, string> = {
+  empty: '写下你要问的事——不必完美，先落在纸上。',
+  'yes-no': '试着把「是不是」换成「会如何发展」，问题会更透亮。',
+  taboo: '生死、输赢与司法之事，塔罗不涉——请换一个更贴近心意的问题。',
+};
+
+const WHO = [
+  { id: 'self' as const, label: '替自己', note: '牌 · 顺时针转正' },
+  { id: 'other' as const, label: '替他人', note: '牌 · 逆时针转正' },
+];
+
+/**
+ * 设念 · 卷轴：上/下木杆 + 羊皮纸（承载所问）+ 火漆印章（确认）。
+ * 问题一旦落印即视为锁定（对应「洗牌开始后不可更换问题」）。
+ */
+export function ScrollPanel(): JSX.Element | null {
+  const question = useTarotStore((s) => s.question);
+  const setQuestion = useTarotStore((s) => s.setQuestion);
+  const readingFor = useTarotStore((s) => s.readingFor);
+  const setReadingFor = useTarotStore((s) => s.setReadingFor);
+  const ritualStep = useTarotStore((s) => s.ritualStep);
+
+  const [open, setOpen] = useState(false); // 卷轴是否展开
+  const [value, setValue] = useState('');
+  const [verdict, setVerdict] = useState<string | null>(null);
+  const [sealing, setSealing] = useState(false);
+  const didAutoOpen = useRef(false);
+
+  // 首次进入：稍候自动展开卷轴（先等桌面淡入完成，再展示完整的展开动画）
+  useEffect(() => {
+    if (didAutoOpen.current) return;
+    didAutoOpen.current = true;
+    const t = setTimeout(() => {
+      setValue('');
+      setVerdict(null);
+      setOpen(true);
+    }, 650);
+    return () => clearTimeout(t);
+  }, []);
+
+  const beginAsk = useCallback(() => {
+    setValue(question ?? '');
+    setVerdict(null);
+    setOpen(true);
+  }, [question]);
+
+  const submit = useCallback(() => {
+    const v = validateQuestion(value);
+    if (!v.ok) {
+      setVerdict(VERDICT_TEXT[v.reason ?? 'empty']);
+      return;
+    }
+    setVerdict(null);
+    // 落印的一瞬：印章压下 → 收卷
+    setSealing(true);
+    setQuestion(value.trim());
+    window.setTimeout(() => {
+      setValue('');
+      setOpen(false);
+      setSealing(false);
+      // 落印即开启新的一局：牌堆先彻底归位（重新洗牌、切牌次数清零），再进仪式
+      const store = useTarotStore.getState();
+      store.resetDeck();
+      store.setRitualStep('shuffle');
+    }, 420);
+  }, [value, setQuestion]);
+
+  // 仪式进行中（洗牌 / 切牌 / 抽牌）：卷轴完全收起，避免浮签与仪式头部重叠
+  if (ritualStep != null) return null;
+
+  // 已设问、卷轴收着 → 顶部小签（点开重问）
+  if (!open && question) {
+    return (
+      <button type="button" className={styles.capsule} onClick={beginAsk}>
+        <span className={styles.capsuleKicker}>所问</span>
+        <span className={styles.capsuleText}>{question}</span>
+        <span className={styles.capsuleTag}>{readingFor === 'self' ? '替自己' : '替他人'}</span>
+        <span className={styles.capsuleHint}>点开重问</span>
+      </button>
+    );
+  }
+
+  // 未设问且卷轴收着 → 一个安静的开启小签
+  if (!open) {
+    return (
+      <button type="button" className={`${styles.capsule} ${styles.capsuleIdle}`} onClick={beginAsk}>
+        <span className={styles.capsuleKicker}>设念</span>
+        <span className={styles.capsuleText}>先写下你要问的事</span>
+      </button>
+    );
+  }
+
+  const who = WHO.find((w) => w.id === readingFor) ?? WHO[0];
+
+  return (
+    <div className={styles.wrap}>
+      {open && (
+        <button
+          type="button"
+          className={styles.backdrop}
+          aria-label="收起"
+          onClick={() => setOpen(false)}
+        />
+      )}
+      <section
+        className={`${styles.scroll} ${open ? styles.open : ''} ${sealing ? styles.sealing : ''}`}
+        role="dialog"
+        aria-label="设问"
+      >
+        <div className={`${styles.rod} ${styles.rodTop}`}>
+          <span className={styles.rodCap} aria-hidden />
+          <span className={`${styles.rodCap} ${styles.rodCapRight}`} aria-hidden />
+        </div>
+
+        <div className={styles.paper}>
+          <span className={styles.paperNoise} aria-hidden />
+          <span className={styles.paperCrease} aria-hidden />
+          <span className={styles.paperCorner} aria-hidden />
+          <span className={styles.paperFrame} aria-hidden />
+
+          <p className={styles.ornEng}>THE QUESTION</p>
+          <p className={styles.ornZh}>所 问</p>
+          <span className={styles.rule} aria-hidden>
+            <i />
+          </span>
+
+          <div className={styles.lineWrap}>
+            <input
+              className={styles.input}
+              value={value}
+              maxLength={40}
+              onChange={(e) => setValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') submit();
+              }}
+              placeholder="把藏在心里的事，轻轻写在纸上…"
+              autoFocus
+            />
+            <span className={styles.inkLine} aria-hidden />
+          </div>
+
+          <p className={verdict ? styles.verdict : styles.verdictEmpty} role="status">
+            {verdict ?? '\u00a0'}
+          </p>
+
+          <div className={styles.whoRow} role="group" aria-label="替谁占卜">
+            <span className={styles.whoLabel}>替谁</span>
+            {WHO.map((w) => (
+              <button
+                key={w.id}
+                type="button"
+                className={`${styles.whoChip} ${readingFor === w.id ? styles.whoChipOn : ''}`}
+                onClick={() => setReadingFor(w.id)}
+                aria-pressed={readingFor === w.id}
+              >
+                {w.label}
+              </button>
+            ))}
+            <span className={styles.whoNote}>{who.note}</span>
+          </div>
+
+          <div className={styles.sealRow}>
+            <button
+              type="button"
+              className={styles.seal}
+              onClick={submit}
+              aria-label="落印确认"
+              title="落印确认"
+            >
+              <span className={styles.sealGlyph}>✳</span>
+            </button>
+            <span className={styles.sealHint}>落印 · 封卷</span>
+          </div>
+        </div>
+
+        <div className={`${styles.rod} ${styles.rodBottom}`}>
+          <span className={styles.rodCap} aria-hidden />
+          <span className={`${styles.rodCap} ${styles.rodCapRight}`} aria-hidden />
+        </div>
+      </section>
+    </div>
+  );
+}

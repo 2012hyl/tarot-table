@@ -1,0 +1,205 @@
+.hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: calc(14px + env(safe-area-inset-top)) 18px
+    calc(14px + env(safe-area-inset-bottom)) 18px;
+}
+
+/* ── 顶栏 ── */
+.top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.title {
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: 0.35em;
+  color: var(--gold);
+}
+
+.subtitle {
+  margin-top: 6px;
+  font-size: 10px;
+  letter-spacing: 0.28em;
+  color: var(--silver);
+  opacity: 0.8;
+  text-transform: uppercase;
+}
+
+.reset {
+  pointer-events: auto;
+  background: none;
+  border: none;
+  padding: 8px 2px;
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: 0.2em;
+  color: var(--silver);
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.reset:hover {
+  color: var(--gold);
+  opacity: 1;
+}
+
+/* ── 手上之牌 / 提示 ── */
+.hand {
+  text-align: center;
+  margin-top: 7vh;
+}
+
+.hint {
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  color: var(--gold);
+  opacity: 0.85;
+}
+
+.hint::before,
+.hint::after {
+  content: '——';
+  margin: 0 0.8em;
+  color: var(--gold);
+  opacity: 0.5;
+}
+
+.handInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.handName {
+  font-size: 20px;
+  letter-spacing: 0.18em;
+  color: var(--gold);
+}
+
+.handState {
+  font-size: 11px;
+  letter-spacing: 0.3em;
+  color: var(--silver);
+  text-transform: uppercase;
+}
+
+.guide {
+  font-size: 14px;
+  letter-spacing: 0.06em;
+  color: var(--gold);
+}
+
+.guideLine {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--paper);
+  opacity: 0.9;
+  max-width: 86vw;
+}
+
+/* 切牌方式选择（牌桌角落胶囊） */
+.cutChips {
+  position: absolute;
+  bottom: calc(44px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  pointer-events: auto;
+}
+
+.cutLabel {
+  font-size: 11px;
+  letter-spacing: 0.22em;
+  color: var(--silver);
+  opacity: 0.75;
+}
+
+.chip {
+  background: rgba(30, 22, 15, 0.92);
+  border: 1px solid rgba(168, 176, 184, 0.28);
+  color: var(--silver);
+  font-family: var(--font-zh);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  border-radius: 999px;
+  padding: 6px 14px;
+  cursor: pointer;
+}
+
+.chipOn {
+  border-color: var(--gold);
+  color: var(--gold);
+  background: rgba(198, 161, 91, 0.14);
+}
+
+/* ── 底栏 ── */
+.bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  color: var(--silver);
+  opacity: 0.8;
+}
+
+.event {
+  color: var(--paper);
+  opacity: 0.6;
+}
+
+/* ── 启动占位 ── */
+.boot {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.bootMark {
+  font-size: 30px;
+  color: var(--gold);
+}
+
+.bootText {
+  font-size: 12px;
+  letter-spacing: 0.3em;
+  color: var(--silver);
+  opacity: 0.8;
+}
+
+/* ── 宽屏（PC/横屏）适配：保持克制，只放大呼吸空间 ── */
+@media (min-aspect-ratio: 4/3) {
+  .hud {
+    padding-left: 28px;
+    padding-right: 28px;
+  }
+
+  .title {
+    font-size: 26px;
+  }
+
+  .hand {
+    margin-top: 10vh;
+  }
+
+  .hint {
+    font-size: 14px;
+  }
+
+  .bottom {
+    max-width: 640px;
+  }
+}

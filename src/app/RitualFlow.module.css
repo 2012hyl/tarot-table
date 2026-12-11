@@ -1,0 +1,158 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow-y: auto;
+  background: #14100d;
+  padding: 18px 18px 40px;
+  box-sizing: border-box;
+}
+
+.top {
+  max-width: 980px;
+  margin: 0 auto 10px;
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.stepName {
+  font-family: var(--font-zh);
+  font-size: 15px;
+  letter-spacing: 0.24em;
+  color: #c6a15b;
+}
+
+.question {
+  font-family: var(--font-zh);
+  font-size: 12px;
+  letter-spacing: 0.06em;
+  color: #a8b0b8;
+  opacity: 0.8;
+}
+
+.hint {
+  font-family: var(--font-zh);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: rgba(198, 161, 91, 0.62);
+}
+
+.skip {
+  position: fixed;
+  right: 18px;
+  top: 18px;
+  z-index: 5;
+  background: rgba(38, 28, 20, 0.9);
+  border: 1px solid rgba(198, 161, 91, 0.4);
+  color: #a8b0b8;
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  border-radius: 999px;
+  padding: 7px 14px;
+  cursor: pointer;
+}
+
+.skip:hover {
+  color: #c6a15b;
+  border-color: #c6a15b;
+}
+
+.done {
+  max-width: 640px;
+  margin: 8vh auto 0;
+  text-align: center;
+}
+
+.doneTitle {
+  font-family: var(--font-zh);
+  font-size: 16px;
+  letter-spacing: 0.14em;
+  color: #c6a15b;
+}
+
+.doneList {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 22px 0;
+}
+
+.doneList li {
+  font-family: var(--font-zh);
+  font-size: 18px;
+  letter-spacing: 0.1em;
+  color: #ede4d6;
+}
+
+.muted {
+  font-size: 12px;
+  color: #8a7f70;
+  line-height: 1.7;
+}
+
+.primaryBtn {
+  margin-top: 10px;
+  background: rgba(198, 161, 91, 0.2);
+  border: 1px solid rgba(198, 161, 91, 0.7);
+  color: #c6a15b;
+  font-family: var(--font-zh);
+  font-size: 14px;
+  letter-spacing: 0.2em;
+  border-radius: 999px;
+  padding: 10px 22px;
+  cursor: pointer;
+}
+
+.primaryBtn:hover {
+  background: rgba(198, 161, 91, 0.32);
+}
+
+/* 解读：透明底板，保留三张牌在场，信息浮在下方 */
+.doneGhost {
+  background: linear-gradient(180deg, transparent 38%, rgba(10, 7, 4, 0.94) 82%) !important;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  pointer-events: none;
+  padding-bottom: 4vh;
+}
+
+.doneGhost .done {
+  margin: 0 auto;
+  max-width: 680px;
+  pointer-events: auto;
+  background: rgba(13, 9, 6, 0.88);
+  border: 1px solid rgba(198, 161, 91, 0.24);
+  border-radius: 18px;
+  padding: 22px 32px 24px;
+  box-shadow: 0 30px 70px -50px #000, inset 0 0 40px rgba(198, 161, 91, 0.05);
+  backdrop-filter: blur(12px);
+}
+
+.doneGhost .doneList {
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.doneGhost .doneList li {
+  font-size: 17px;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 12px;
+}
+
+.doneSlot {
+  font-family: var(--font-zh);
+  font-size: 11px;
+  letter-spacing: 0.3em;
+  color: rgba(198, 161, 91, 0.7);
+  border: 1px solid rgba(198, 161, 91, 0.28);
+  border-radius: 999px;
+  padding: 3px 10px;
+}

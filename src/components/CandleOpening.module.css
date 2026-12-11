@@ -1,0 +1,812 @@
+/* 点烛开场：全屏唯一焦点 = 一支未点燃的蜡烛。
+   长按蓄力用「光聚拢圆环」逐帧实时涨满（非转圈进度条），提示文字随之变化。 */
+
+.root {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--paper);
+  background:
+    radial-gradient(140% 110% at 50% 120%, rgba(54, 34, 20, 0.9), transparent 62%),
+    linear-gradient(180deg, #16110d 0%, #0e0a07 78%);
+  transition: background 1.8s ease;
+  user-select: none;
+}
+
+.root.lit {
+  background:
+    radial-gradient(160% 130% at 50% 90%, rgba(224, 158, 82, 0.5), transparent 64%),
+    radial-gradient(80% 70% at 50% 108%, rgba(150, 92, 42, 0.55), transparent 70%),
+    linear-gradient(180deg, #261b11 0%, #191009 82%);
+}
+
+.root.leave {
+  opacity: 0;
+  transition: opacity 0.9s ease;
+}
+
+/* ── 顶部条 ── */
+.topbar {
+  height: 11vh;
+  min-height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+}
+
+.productName {
+  font-family: var(--font-zh);
+  font-size: 13px;
+  font-weight: 300;
+  letter-spacing: 0.5em;
+  text-indent: 0.5em;
+  color: var(--silver);
+  opacity: 0.45;
+}
+
+.mute {
+  background: none;
+  border: none;
+  color: var(--silver);
+  opacity: 0.6;
+  font-size: 14px;
+  cursor: pointer;
+  padding: 8px;
+}
+
+.mute:hover {
+  opacity: 1;
+  color: var(--gold);
+}
+
+/* ── 尘埃（静止地“活”着） ── */
+.dustLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.dust {
+  position: absolute;
+  bottom: -10px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(232, 208, 168, 0.7), rgba(232, 208, 168, 0));
+  opacity: 0;
+  animation: dustRise linear infinite;
+}
+
+@keyframes dustRise {
+  0% { transform: translateY(0); opacity: 0; }
+  12% { opacity: 0.5; }
+  80% { opacity: 0.22; }
+  100% { transform: translateY(-70vh) translateX(12px); opacity: 0; }
+}
+
+/* ── 主体布局 ── */
+.layout {
+  flex: 1;
+  display: flex;
+  position: relative;
+}
+
+.env {
+  display: none;
+}
+
+.stageWrap {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-bottom: 6vh;
+}
+
+.stage {
+  position: relative;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  --charge: 0;
+  width: 46vw;
+  height: 56vh;
+  max-width: 330px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* ── 蜡烛 ── */
+.candle {
+  position: relative;
+  width: 92px;
+  height: 240px;
+  filter: drop-shadow(0 16px 22px rgba(0, 0, 0, 0.55));
+}
+
+.waxSvg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 92px;
+  height: 240px;
+}
+
+.waxRect {
+  transition: fill 1s ease;
+}
+
+.waxMelt {
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+
+.root.lit .waxMelt {
+  opacity: 1;
+}
+
+.root.lit .waxRect {
+  /* SVG 无法直接切 fill url，这里用一个热色覆盖层实现近似 */
+}
+
+/* 烛芯 */
+.wick {
+  position: absolute;
+  left: 50%;
+  bottom: 210px;
+  width: 4px;
+  height: 16px;
+  transform: translateX(-50%);
+  background: #221a11;
+  border-radius: 2px;
+}
+
+/* 烛芯预热点：静止时轻微脉动，按住随蓄力变亮 */
+.ember {
+  position: absolute;
+  left: 50%;
+  bottom: 224px;
+  width: 7px;
+  height: 7px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, #ffb45c, #ff7a2f 60%, transparent 80%);
+  opacity: 0.25;
+  filter: blur(0.5px);
+  animation: emberPulse 3.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.root.pressing .ember {
+  opacity: calc(0.4 + var(--charge) * 0.6);
+  animation: none;
+}
+
+@keyframes emberPulse {
+  0%, 100% { opacity: 0.2; }
+  50% { opacity: 0.5; }
+}
+
+/* 火焰：三层（外/内/芯），点燃后抖动 → 呼吸 */
+.flame {
+  position: absolute;
+  left: 50%;
+  bottom: 208px;
+  width: 34px;
+  height: 74px;
+  transform: translateX(-50%) scale(0.2);
+  transform-origin: 50% 100%;
+  opacity: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 100%, rgba(255, 200, 120, 0.95), rgba(255, 150, 60, 0.65) 55%, rgba(255, 120, 40, 0) 78%);
+  filter: blur(1.5px);
+  border-radius: 50% 50% 50% 50% / 72% 72% 28% 28%;
+}
+
+.flameInner {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 16px;
+  height: 40px;
+  transform: translateX(-50%);
+  background: radial-gradient(ellipse at 50% 100%, #fff6da, #ffd98c 55%, rgba(255, 190, 100, 0) 78%);
+  filter: blur(0.5px);
+  border-radius: 50% 50% 50% 50% / 70% 70% 30% 30%;
+}
+
+.flameCore {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  width: 5px;
+  height: 16px;
+  transform: translateX(-50%);
+  background: #fffce8;
+  border-radius: 50%;
+  filter: blur(0.4px);
+}
+
+.root.lit .flame {
+  animation:
+    ignite 0.55s cubic-bezier(0.3, 0.1, 0.4, 1) forwards,
+    breathe 2.8s ease-in-out 0.55s infinite;
+}
+
+@keyframes ignite {
+  0% { opacity: 0; transform: translateX(-50%) scale(0.2) translateY(10px) rotate(-5deg); }
+  35% { opacity: 1; transform: translateX(-50%) scale(1.16) translateY(-2px) rotate(3deg); }
+  60% { opacity: 0.96; transform: translateX(-50%) scale(0.9) translateY(0) rotate(-2deg); }
+  100% { opacity: 1; transform: translateX(-50%) scale(1) translateY(0) rotate(0); }
+}
+
+@keyframes breathe {
+  0%, 100% { transform: translateX(-50%) scale(1, 1) rotate(0); }
+  28% { transform: translateX(-50%) scale(1.05, 1.08) translateY(-3px) rotate(1deg); }
+  58% { transform: translateX(-50%) scale(0.95, 0.92) translateY(1px) rotate(-1deg); }
+}
+
+/* 烛下接触阴影 */
+.candleShadow {
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  width: 120px;
+  height: 18px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(0, 0, 0, 0.62), transparent 70%);
+  filter: blur(3px);
+  pointer-events: none;
+}
+
+/* ── 蓄力：光聚拢圆环（随 --charge 0→1 实时涨满） ── */
+.chargeRing {
+  position: absolute;
+  left: 50%;
+  bottom: 120px;
+  width: 180px;
+  height: 180px;
+  transform: translate(-50%, 50%) scale(calc(0.5 + var(--charge) * 0.7));
+  border-radius: 50%;
+  border: 1.5px solid rgba(255, 196, 120, 0.85);
+  box-shadow: 0 0 22px rgba(255, 170, 90, 0.4), inset 0 0 22px rgba(255, 170, 90, 0.18);
+  opacity: calc(var(--charge) * 0.9);
+  pointer-events: none;
+}
+
+.chargeGlow {
+  position: absolute;
+  left: 50%;
+  bottom: 110px;
+  width: 190px;
+  height: 190px;
+  transform: translate(-50%, 50%) scale(calc(0.6 + var(--charge) * 0.9));
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 200, 130, 0.35), transparent 62%);
+  opacity: calc(var(--charge) * 0.7);
+  pointer-events: none;
+}
+
+/* ── 光晕 / 光池 ── */
+.ambientGlow {
+  position: absolute;
+  left: 50%;
+  bottom: 60px;
+  width: 420px;
+  height: 420px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 190, 110, 0.5), rgba(255, 160, 80, 0.12) 45%, transparent 70%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.root.lit .ambientGlow {
+  animation: roomGlow 1.6s ease-out forwards;
+}
+
+@keyframes roomGlow {
+  0% { opacity: 0; transform: translateX(-50%) scale(0.3); }
+  100% { opacity: 1; transform: translateX(-50%) scale(2.2); }
+}
+
+/* 烛下光池（点燃后地板被照亮的一小块） */
+.glowPool {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  width: 200px;
+  height: 120px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(255, 200, 130, 0.4), transparent 66%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.root.lit .glowPool {
+  animation: poolIn 1s ease-out 0.3s forwards;
+}
+
+@keyframes poolIn {
+  to { opacity: 1; }
+}
+
+/* ── 提示文字 ── */
+.hint {
+  margin-top: 22px;
+  font-family: var(--font-zh);
+  font-size: 14px;
+  letter-spacing: 0.26em;
+  color: var(--paper);
+  opacity: 0.62;
+  transition: opacity 0.6s ease;
+}
+
+.root.pressing .hint {
+  color: #ffd9a0;
+  opacity: 0.85;
+}
+
+.root.lit .hint {
+  opacity: 0;
+}
+
+/* ── 窄屏（移动端） ── */
+@media (max-width: 899px) {
+  .stage {
+    width: 54vw;
+    max-width: 300px;
+  }
+  .candle {
+    transform: scale(0.86);
+  }
+}
+
+/* ── PC / 横屏：非对称双区 ── */
+@media (min-width: 900px) {
+  .topbar {
+    padding: 0 30px;
+  }
+  .layout {
+    padding-bottom: 3vh;
+  }
+  .env {
+    display: block;
+    flex: 1.3;
+    position: relative;
+    background:
+      repeating-linear-gradient(93deg, rgba(96, 62, 36, 0.05) 0 2px, transparent 2px 10px),
+      radial-gradient(120% 120% at 10% 110%, rgba(80, 52, 30, 0.25), transparent 60%);
+  }
+  .env::before {
+    content: '';
+    position: absolute;
+    left: 7%;
+    bottom: 5%;
+    width: 40%;
+    height: 52%;
+    background:
+      linear-gradient(150deg, rgba(235, 213, 162, 0.1), transparent 62%),
+      linear-gradient(325deg, rgba(235, 213, 162, 0.12), transparent 55%);
+    transform: rotate(-7deg);
+    border-radius: 6px;
+  }
+  .env::after {
+    content: '';
+    position: absolute;
+    left: 26%;
+    top: 18%;
+    width: 26%;
+    height: 34%;
+    background:
+      linear-gradient(130deg, transparent 30%, rgba(200, 170, 120, 0.06) 30% 60%, transparent 60%),
+      linear-gradient(230deg, transparent 30%, rgba(120, 84, 48, 0.08) 30% 60%, transparent 60%);
+    border-radius: 4px;
+  }
+  .stageWrap {
+    flex: 1;
+    justify-content: flex-start;
+    padding-left: 5vw;
+    align-items: center;
+  }
+  .stage {
+    width: 28vw;
+    max-width: 330px;
+  }
+  .candle {
+    transform: scale(1.05);
+  }
+  .hint {
+    font-size: 15px;
+  }
+  @media (hover: hover) {
+    .stage:not(.stageHover) .candleShadow {
+      opacity: 0.85;
+      transition: opacity 0.4s ease;
+    }
+    .stage.stageHover .candleShadow {
+      opacity: 1;
+    }
+  }
+}
+
+/* ───────────────────────────
+   氛围层（纯渲染，不可交互；丰富的是「空间密度」而非「叙事/功能」）
+   ─────────────────────────── */
+
+/* 建立镜头：首访从「更宽的桌角」缓慢聚焦到蜡烛 */
+.stage {
+  transition: transform 2.6s cubic-bezier(0.22, 0.61, 0.36, 1), opacity 2s ease;
+}
+
+.root:not(.settled) .stage {
+  transform: scale(0.8) translateY(34px);
+}
+
+.root:not(.settled) .candle {
+  opacity: 0.25;
+}
+
+.candle {
+  transition: opacity 1.6s ease;
+}
+
+/* 背景叙事：书本 / 木面 / 窗外微光 —— 只提供空间存在感 */
+.bgScene {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 0.5;
+  transition: opacity 2.4s ease;
+}
+
+.root.settled .bgScene {
+  opacity: 0.4;
+}
+
+.bgWood {
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(88deg, rgba(120, 84, 48, 0.06) 0 2px, transparent 2px 11px),
+    linear-gradient(0deg, rgba(34, 20, 10, 0.5), transparent 62%);
+}
+
+.bgBook {
+  position: absolute;
+  left: 5%;
+  bottom: 3%;
+  width: 30%;
+  height: 46%;
+  background:
+    linear-gradient(150deg, rgba(236, 214, 164, 0.09), transparent 62%),
+    linear-gradient(330deg, rgba(122, 82, 44, 0.1), transparent 56%);
+  transform: rotate(-7deg);
+  border-radius: 4px;
+  filter: blur(3px);
+}
+
+.bgWindow {
+  position: absolute;
+  left: 8%;
+  top: 5%;
+  width: 20%;
+  height: 30%;
+  background: radial-gradient(120% 100% at 50% 0%, rgba(150, 168, 196, 0.11), transparent 72%);
+  filter: blur(8px);
+  opacity: 0.6;
+}
+
+/* 按时段的环境冷暖底（早晨偏冷、深夜更深） */
+.tint {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: soft-light;
+  opacity: 0.8;
+}
+
+.tintDawn {
+  background: linear-gradient(180deg, rgba(150, 172, 205, 0.12), transparent 60%);
+}
+
+.tintDay {
+  background: linear-gradient(180deg, rgba(205, 208, 216, 0.06), transparent 52%);
+}
+
+.tintDusk {
+  background: linear-gradient(180deg, rgba(255, 152, 90, 0.13), rgba(150, 82, 40, 0.05));
+}
+
+.tintNight {
+  background: linear-gradient(180deg, rgba(58, 70, 110, 0.1), transparent 42%);
+}
+
+/* 环境光极慢呼吸（画面"活着"） */
+.ambientBreath {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: soft-light;
+  background: radial-gradient(130% 120% at 50% 18%, rgba(255, 224, 180, 0.08), transparent 72%);
+  animation: ambientSlow 9s ease-in-out infinite;
+}
+
+@keyframes ambientSlow {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.75; }
+}
+
+/* 烛芯冷烟：暗示「刚熄灭不久」，给这支蜡烛一段前史 */
+.smoke {
+  position: absolute;
+  left: 50%;
+  bottom: 216px;
+  width: 3px;
+  height: 40px;
+  transform: translateX(-50%);
+  opacity: 0;
+  background: linear-gradient(180deg, transparent, rgba(224, 216, 202, 0.28));
+  filter: blur(2px);
+  pointer-events: none;
+}
+
+.root:not(.lit):not(.pressing) .smoke {
+  animation: smokeRise 8s ease-in-out infinite;
+}
+
+@keyframes smokeRise {
+  0% { opacity: 0; transform: translateX(-50%) translateY(6px) scaleY(0.5); }
+  40% { opacity: 0.2; transform: translateX(-50%) translateY(-10px) scaleY(1.1); }
+  100% { opacity: 0; transform: translateX(-50%) translateY(-26px) scaleY(1.4); }
+}
+
+/* 会话级：一支蜡烛随机的一层暖调（今日恰好是这一支） */
+.waxTint {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+  border-radius: 46px;
+  background: var(--waxTint, rgba(255, 190, 120, 0));
+}
+
+/* 旧客：烛芯似刚熄灭、冷烟略浓（续上昨日余温，而非重新开始） */
+.root.returning .smoke {
+  height: 56px;
+}
+
+.root.returning:not(.lit):not(.pressing) .smoke {
+  animation-duration: 6s;
+}
+
+.root.returning .wick {
+  background: #171008;
+}
+
+/* 窄屏：背景细节更收敛，避免抢烛 */
+@media (max-width: 899px) {
+  .bgWindow { left: 4%; width: 26%; opacity: 0.45; }
+  .bgBook { width: 40%; opacity: 0.4; }
+  .bgScene { opacity: 0.42; }
+}
+
+/* PC：蜡烛置于书桌一侧，背景叙事落在另一侧与纵深处 */
+@media (min-width: 900px) {
+  .stageWrap {
+    justify-content: flex-end;
+    padding-left: 0;
+    padding-right: 6vw;
+  }
+  .bgWood {
+    opacity: 0.85;
+  }
+  .bgBook {
+    left: 10%;
+    bottom: 6%;
+    width: 26%;
+    height: 40%;
+    opacity: 0.7;
+  }
+  .bgWindow {
+    left: 22%;
+    top: 8%;
+    width: 18%;
+    height: 28%;
+  }
+}
+
+/* ─────────────────────────────
+   用户修正：蜡烛居中；点燃后照亮桌面；优先移动端流畅
+   ───────────────────────────── */
+
+/* 桌面平面（下方一块略抬起的地面，作为「被烛光照亮」的载体） */
+.desk {
+  position: absolute;
+  left: -20%;
+  right: -20%;
+  bottom: -3vh;
+  height: 26vh;
+  pointer-events: none;
+  transform: perspective(420px) rotateX(62deg);
+  transform-origin: 50% 100%;
+  background:
+    radial-gradient(55% 100% at 50% 100%, rgba(150, 100, 56, 0.5), rgba(70, 42, 22, 0.25) 60%, transparent 88%),
+    linear-gradient(180deg, rgba(40, 24, 12, 0.1), rgba(26, 15, 8, 0.72));
+  opacity: 0.55;
+  transition: opacity 1.6s ease;
+}
+
+.root.lit .desk {
+  opacity: 1;
+}
+
+/* 桌面被照亮的暖光池（点燃后更亮更广，且有地面反光） */
+.glowPool {
+  left: 50%;
+  bottom: 6px;
+  width: 260px;
+  height: 150px;
+  background: radial-gradient(ellipse, rgba(255, 208, 150, 0.5), rgba(255, 180, 110, 0.16) 55%, transparent 72%);
+}
+
+.root.lit .glowPool {
+  animation: poolIn 1.1s ease-out 0.2s forwards;
+}
+
+@keyframes poolIn {
+  to { opacity: 1; }
+}
+
+/* 点燃后一支更清晰的主光照亮桌面 */
+.ambientGlow {
+  bottom: 40px;
+  width: 460px;
+  height: 460px;
+}
+
+/* 桌面/宽屏：蜡烛置于正中，姿态更从容 */
+@media (min-width: 900px) {
+  .stageWrap {
+    justify-content: center;
+    padding: 0;
+  }
+  .stage {
+    width: 30vw;
+    max-width: 360px;
+  }
+  .root.settled .candle {
+    transform: scale(1.1);
+  }
+}
+
+/* 移动端性能：收敛大范围模糊与粒子，避免掉帧 */
+@media (max-width: 899px) {
+  .bgWindow {
+    filter: blur(3px);
+    opacity: 0.4;
+  }
+  .bgBook {
+    filter: blur(2px);
+    opacity: 0.4;
+  }
+  .ambientGlow {
+    width: 360px;
+    height: 360px;
+  }
+}
+
+/* ─────────────────────────────
+   蜡烛加大 + 烛台 + 落座桌面（回应「单调/太小/悬空」）
+   ───────────────────────────── */
+
+.candle {
+  transform: none;
+}
+
+.candleRig {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: scale(1.26);
+  transform-origin: 50% 100%;
+}
+
+/* 烛台：托盘 + 立柱 + 底座 */
+.stand {
+  position: relative;
+  margin-top: -12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.standCup {
+  width: 32px;
+  height: 11px;
+  border-radius: 3px 3px 9px 9px;
+  background: linear-gradient(180deg, #6b452a, #4a2f1c 55%, #38220f);
+  box-shadow: inset 0 1px 0 rgba(255, 220, 170, 0.16), 0 2px 3px rgba(0, 0, 0, 0.5);
+}
+
+.standStem {
+  width: 12px;
+  height: 22px;
+  background: linear-gradient(90deg, #3e2715, #6b452a 50%, #3e2715);
+}
+
+.standBase {
+  width: 48px;
+  height: 11px;
+  border-radius: 10px;
+  background: radial-gradient(ellipse at 50% 26%, #6b452a, #3e2715 70%, #2a180a);
+  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.5);
+}
+
+.root.lit .stand {
+  filter: brightness(1.25);
+}
+
+/* 顶面蜡池（即使未点燃也有淡淡油润） */
+.pool {
+  position: absolute;
+  left: 50%;
+  top: 5px;
+  width: 58px;
+  height: 20px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: radial-gradient(ellipse, rgba(238, 212, 170, 0.55), transparent 72%);
+  pointer-events: none;
+  opacity: 0.45;
+}
+
+.root.lit .pool {
+  opacity: 0.9;
+}
+
+/* 背景不再全黑：一座隐现的桌面 + 一处很浅的环境暖光 */
+.root {
+  background:
+    radial-gradient(120% 100% at 50% 118%, rgba(64, 42, 26, 0.85), transparent 62%),
+    radial-gradient(70% 60% at 50% 100%, rgba(44, 28, 16, 0.6), transparent 70%),
+    linear-gradient(180deg, #1a140f 0%, #100b07 82%);
+}
+
+.root.lit {
+  background:
+    radial-gradient(170% 140% at 50% 95%, rgba(230, 164, 88, 0.55), transparent 66%),
+    radial-gradient(85% 70% at 50% 108%, rgba(170, 104, 46, 0.55), transparent 72%),
+    linear-gradient(180deg, #291c10 0%, #1a1009 84%);
+}
+
+/* PC/宽屏：蜡烛与烛台略放大，落座更显眼 */
+@media (min-width: 900px) {
+  .candleRig {
+    transform: scale(1.5);
+  }
+}
+
+/* 旧的单边缩放让位于整支烛台的整体缩放 */
+.root.settled .candle {
+  transform: none;
+}
+
+
+
+

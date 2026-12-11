@@ -1,0 +1,42 @@
+/* 全局基础：深夜书房视觉宪法 */
+
+:root {
+  --ink: #171310;      /* 深夜墨 */
+  --velvet: #1e1814;   /* 丝绒炭 */
+  --paper: #ede4d6;    /* 纸白 */
+  --gold: #c6a15b;     /* 烛金 */
+  --silver: #a8b0b8;   /* 月银 */
+  --muted: #8a7f70;    /* 暮灰 */
+  /* 设念卷轴用：中文衬线（手写感）+ 西文装饰体，本地缺字时回退系统衬线 */
+  --font-zh: 'Noto Serif SC', 'Source Han Serif SC', '思源宋体', 'Songti SC', 'STSong', 'SimSun', serif;
+  --font-en: 'IM Fell English', 'Cinzel', Georgia, 'Times New Roman', serif;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--ink);
+  color: var(--paper);
+  overflow: hidden;
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  font-family: Georgia, 'Songti SC', 'STSong', 'SimSun', serif;
+}
+
+canvas {
+  display: block;
+  touch-action: none;
+}

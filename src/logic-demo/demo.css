@@ -1,0 +1,311 @@
+/* 塔罗牌逻辑 · 演示台（独立于主流程，纯 DOM 展示） */
+
+.page {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 28px 20px 60px;
+  color: #ede4d6;
+  font-family: 'Noto Serif SC', 'Source Han Serif SC', 'Songti SC', SimSun, serif;
+}
+
+.title {
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  color: #c6a15b;
+  margin: 0 0 6px;
+}
+
+.hint {
+  margin-left: 14px;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: 0.1em;
+  color: #8a7f70;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 16px 0 4px;
+}
+
+.bar button,
+.join {
+  background: rgba(38, 28, 20, 0.9);
+  border: 1px solid rgba(198, 161, 91, 0.4);
+  color: #ede4d6;
+  padding: 8px 14px;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+}
+
+.bar button:hover:not(:disabled),
+.join:hover {
+  border-color: #c6a15b;
+  color: #c6a15b;
+}
+
+.bar button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.check {
+  font-size: 12px;
+  color: #a8b0b8;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  margin-left: 6px;
+}
+
+.section {
+  margin-top: 22px;
+  padding: 16px 18px;
+  border: 1px solid rgba(198, 161, 91, 0.18);
+  border-radius: 10px;
+  background: rgba(24, 18, 13, 0.72);
+}
+
+.section h2 {
+  font-size: 15px;
+  font-weight: 500;
+  color: #c6a15b;
+  letter-spacing: 0.2em;
+  margin: 0 0 10px;
+}
+
+.counts {
+  display: flex;
+  gap: 22px;
+  font-size: 13px;
+  color: #a8b0b8;
+}
+
+.piles {
+  display: flex;
+  gap: 26px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.pile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.pileName {
+  font-size: 12px;
+  color: #8a7f70;
+}
+
+.miniStack {
+  display: flex;
+  flex-direction: column;
+}
+
+.miniBack {
+  width: 46px;
+  height: 76px;
+  border-radius: 4px;
+  background: linear-gradient(135deg, #251f18, #3b2c1c 60%, #251f18);
+  border: 1px solid rgba(198, 161, 91, 0.55);
+  margin-top: -64px;
+}
+
+.miniBack:first-child {
+  margin-top: 0;
+}
+
+.join {
+  align-self: flex-end;
+}
+
+/* 牌阵 */
+.spreadPick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.spreadPick label {
+  font-size: 12px;
+  color: #a8b0b8;
+  border: 1px solid rgba(168, 176, 184, 0.2);
+  border-radius: 999px;
+  padding: 5px 12px;
+  cursor: pointer;
+}
+
+.spreadPick label.active {
+  border-color: #c6a15b;
+  color: #c6a15b;
+}
+
+.spreadPick input {
+  display: none;
+}
+
+.legend {
+  font-size: 12px;
+  color: #8a7f70;
+  margin: 4px 0;
+}
+
+.orderLine {
+  display: flex;
+  gap: 10px;
+  font-size: 12px;
+  margin: 4px 0;
+  align-items: baseline;
+}
+
+.k {
+  color: #c6a15b;
+  flex: none;
+}
+
+.orderLine code {
+  color: #a8b0b8;
+}
+
+.board {
+  position: relative;
+  width: 100%;
+  height: 460px;
+  margin-top: 10px;
+  border-radius: 8px;
+  background:
+    radial-gradient(120% 120% at 50% 120%, rgba(60, 38, 22, 0.5), transparent 70%),
+    linear-gradient(180deg, #181009, #100b06);
+  border: 1px solid rgba(198, 161, 91, 0.12);
+}
+
+.slot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.slotCard {
+  width: 66px;
+  height: 112px;
+  border-radius: 6px;
+  position: relative;
+}
+
+.slot.h .slotCard {
+  transform: rotate(90deg);
+}
+
+.slotEmpty {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  border: 1px dashed rgba(198, 161, 91, 0.3);
+  border-radius: 6px;
+  color: rgba(198, 161, 91, 0.55);
+  font-size: 13px;
+  letter-spacing: 0.2em;
+  background: rgba(0, 0, 0, 0.12);
+}
+
+.slot.filled .slotCard {
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5);
+}
+
+.slotNo {
+  margin-top: 4px;
+  font-size: 10px;
+  color: #8a7f70;
+}
+
+.slot.h .slotNo {
+  display: none;
+}
+
+/* 牌面 */
+.face {
+  width: 100%;
+  height: 100%;
+  border-radius: 6px;
+  padding: 8px 6px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: linear-gradient(180deg, #f0e4c4, #dfcba0);
+  border: 1px solid rgba(160, 120, 60, 0.5);
+  color: #3d2b1f;
+}
+
+.faceTop {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.face.mini .faceTop b {
+  font-size: 10px;
+}
+
+.faceEng {
+  font-size: 8px;
+  color: rgba(61, 43, 31, 0.6);
+  text-align: center;
+  line-height: 1.2;
+}
+
+.badge {
+  font-size: 9px;
+  letter-spacing: 0.2em;
+  text-align: center;
+  color: #2e7d46;
+}
+
+.badge.rev {
+  color: #a3322a;
+}
+
+/* 抽取流 */
+.drawnRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.drawn {
+  width: 74px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+}
+
+.drawn .face {
+  height: 118px;
+}
+
+.drawnNo {
+  font-size: 11px;
+  color: #8a7f70;
+}
+
+.muted {
+  font-size: 12px;
+  color: #8a7f70;
+}
