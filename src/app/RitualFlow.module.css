@@ -156,3 +156,92 @@
   border-radius: 999px;
   padding: 3px 10px;
 }
+
+.doneCard {
+  color: #ede4d6;
+}
+
+/* —— 解读正文 —— */
+.doneGhost .done {
+  text-align: center;
+  max-height: 68vh;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(198, 161, 91, 0.35) transparent;
+}
+
+.doneGhost .done::-webkit-scrollbar {
+  width: 4px;
+}
+
+.doneGhost .done::-webkit-scrollbar-thumb {
+  background: rgba(198, 161, 91, 0.3);
+  border-radius: 4px;
+}
+
+.whisper {
+  margin: 6px 0 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(198, 161, 91, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  text-align: left;
+  font-family: var(--font-zh);
+  font-size: 14px;
+  line-height: 1.95;
+  letter-spacing: 0.02em;
+  color: #d9ccb9;
+}
+
+.whisper p {
+  margin: 0;
+}
+
+.whisper p:last-child {
+  color: #c6a15b;
+}
+
+.whisperHint {
+  margin: 10px 0 16px;
+  font-family: var(--font-zh);
+  font-size: 12.5px;
+  letter-spacing: 0.12em;
+  color: rgba(198, 161, 91, 0.72);
+}
+
+.dots {
+  display: inline-block;
+  animation: whisperPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes whisperPulse {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+
+.whisperError {
+  margin: 10px 0 16px;
+  font-family: var(--font-zh);
+  font-size: 12.5px;
+  line-height: 1.8;
+  color: #d08a6a;
+}
+
+.retryBtn {
+  margin-left: 10px;
+  background: none;
+  border: 1px solid rgba(198, 161, 91, 0.45);
+  color: #c6a15b;
+  font-family: var(--font-zh);
+  font-size: 11.5px;
+  letter-spacing: 0.16em;
+  border-radius: 999px;
+  padding: 4px 12px;
+  cursor: pointer;
+}
+
+.retryBtn:hover {
+  border-color: #c6a15b;
+  background: rgba(198, 161, 91, 0.12);
+}

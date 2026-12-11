@@ -3,6 +3,9 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
+  // GitHub Pages 项目站点部署在 /<repo>/ 下，本地开发仍是根路径。
+  // 用法：PAGES_BASE=/tarot-table/ npm run build
+  base: process.env.PAGES_BASE ?? '/',
   plugins: [react()],
   server: {
     host: true,

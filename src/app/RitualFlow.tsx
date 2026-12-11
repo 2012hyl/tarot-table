@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react';
 import { ShuffleStage } from '../shuffle-demo/main';
 import { useTarotStore } from '../store/tarotStore';
+import { requestReading, toReadingCards } from '../api/reading';
 import styles from './RitualFlow.module.css';
 import './ritual-ui.css';
 
@@ -7,13 +9,56 @@ import './ritual-ui.css';
  * 主站仪式：
  *   一·洗牌 —— 实装【演示页那套】全屏洗牌（滑动→散开→物理避让→聚拢成一叠）
  *   二·切牌 / 三·抽牌 —— 在全屏牌桌完成（拖开切牌→手动转向定朝向→连抽 3 张）
- *   解读 —— 弹层收尾
+ *   解读 —— 三张揭晓后调用 /api/reading 生成逐张解读
  */
+
+const SLOT_NAMES = ['过去', '现在', '未来'];
+
+type Whisper =
+  | { status: 'idle' | 'loading'; text: string }
+  | { status: 'ok'; text: string }
+  | { status: 'error'; text: string; error: string };
+
 export function RitualFlow(): JSX.Element | null {
   const step = useTarotStore((s) => s.ritualStep);
   const setStep = useTarotStore((s) => s.setRitualStep);
   const question = useTarotStore((s) => s.question);
   const reading = useTarotStore((s) => s.reading);
+  const readingFor = useTarotStore((s) => s.readingFor);
+
+  const [whisper, setWhisper] = useState<Whisper>({ status: 'idle', text: '' });
+  const [attempt, setAttempt] = useState(0);
+
+  const readingKey = reading.join('|');
+
+  useEffect(() => {
+    if (step !== 'done' || reading.length === 0) return;
+
+    let alive = true;
+    setWhisper({ status: 'loading', text: '' });
+
+    requestReading({
+      question,
+      cards: toReadingCards(reading),
+      forWhom: readingFor,
+    })
+      .then((text) => {
+        if (alive) setWhisper({ status: 'ok', text });
+      })
+      .catch((err: unknown) => {
+        if (alive) {
+          setWhisper({
+            status: 'error',
+            text: '',
+            error: err instanceof Error ? err.message : '解读失败',
+          });
+        }
+      });
+
+    return () => {
+      alive = false;
+    };
+  }, [step, readingKey, reading.length, question, readingFor, attempt]);
 
   if (!step) return null;
 
@@ -39,12 +84,36 @@ export function RitualFlow(): JSX.Element | null {
         <ul className={styles.doneList}>
           {reading.map((r, i) => (
             <li key={i}>
-              <span className={styles.doneSlot}>{['过去', '现在', '未来'][i] ?? ''}</span>
-              {r}
+              <span className={styles.doneSlot}>{SLOT_NAMES[i] ?? ''}</span>
+              <span className={styles.doneCard}>{r}</span>
             </li>
           ))}
         </ul>
-        <p className={styles.muted}>三张已按「过去 / 现在 / 未来」入位。逐句解读文案是下一步内容。</p>
+
+        {whisper.status === 'loading' && (
+          <p className={styles.whisperHint}>
+            解牌人正在看这三张牌
+            <span className={styles.dots}>…</span>
+          </p>
+        )}
+
+        {whisper.status === 'error' && (
+          <p className={styles.whisperError}>
+            {whisper.error}
+            <button className={styles.retryBtn} onClick={() => setAttempt((n) => n + 1)}>
+              再试一次
+            </button>
+          </p>
+        )}
+
+        {whisper.status === 'ok' && (
+          <div className={styles.whisper}>
+            {whisper.text.split(/\n{2,}/).map((para, i) => (
+              <p key={i}>{para}</p>
+            ))}
+          </div>
+        )}
+
         <button className={styles.primaryBtn} onClick={() => setStep(null)}>
           回到牌桌
         </button>
