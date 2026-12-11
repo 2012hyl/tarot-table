@@ -13,6 +13,8 @@ export interface Env {
   DEEPSEEK_MODEL?: string;
   DEEPSEEK_BASE?: string;
   TAROT_SESSION_SECRET?: string;
+  /** 计数用 D1（强一致，原子自增）；没有时退回 KV（最终一致，够用但会漏）。 */
+  TAROT_DB?: D1Like;
   TAROT_KV?: KvLike;
   /** 逗号分隔，额外的允许来源（预览域名等）。 */
   ALLOWED_ORIGINS?: string;
@@ -21,6 +23,16 @@ export interface Env {
 interface KvLike {
   get(key: string): Promise<string | null>;
   put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
+}
+
+interface D1Statement {
+  bind(...values: unknown[]): D1Statement;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+  run(): Promise<unknown>;
+}
+
+interface D1Like {
+  prepare(sql: string): D1Statement;
 }
 
 const SITE_ORIGINS = [
@@ -155,34 +167,81 @@ async function bump(kv: KvLike, key: string, ttl: number): Promise<number> {
   return next;
 }
 
+let schemaReady = false;
+
+/** D1 里的原子自增：一条 upsert 拿回新值，强一致，不会像 KV 那样读到旧值。 */
+async function hit(db: D1Like, key: string, exp: number): Promise<number> {
+  if (!schemaReady) {
+    await db
+      .prepare('CREATE TABLE IF NOT EXISTS hits (k TEXT PRIMARY KEY, n INTEGER NOT NULL, exp INTEGER NOT NULL)')
+      .run();
+    schemaReady = true;
+  }
+
+  // 顺带清理过期行（不是每次都清，省写操作）。
+  if (Math.random() < 0.03) {
+    await db.prepare('DELETE FROM hits WHERE exp < ?').bind(Date.now() - 60_000).run();
+  }
+
+  const row = await db
+    .prepare(
+      'INSERT INTO hits (k, n, exp) VALUES (?, 1, ?) ON CONFLICT(k) DO UPDATE SET n = n + 1 RETURNING n',
+    )
+    .bind(key, exp)
+    .first<{ n: number }>();
+
+  return Number(row?.n ?? 1);
+}
+
 /** 按 IP 的十分钟窗口 + 日限额，再叠一层全站日闸门。 */
 export async function checkLimits(request: Request, env: Env): Promise<LimitResult> {
-  if (!env.TAROT_KV) return { ok: true }; // 没绑 KV 就先放行（本地联调）
-
   const ip = request.headers.get('cf-connecting-ip') || 'unknown';
   const now = Date.now();
   const day = new Date(now).toISOString().slice(0, 10);
-  const windowId = Math.floor(now / (WINDOW_SECONDS * 1000));
+  const bucket = Math.floor(now / (WINDOW_SECONDS * 1000));
 
-  const windowKey = `w:${ip}:${windowId}`;
-  const dayKey = `d:${ip}:${day}`;
-  const globalKey = `g:${day}`;
+  const keys = {
+    window: { k: `w:${ip}:${bucket}`, exp: now + (WINDOW_SECONDS + 60) * 1000 },
+    ipDay: { k: `d:${ip}:${day}`, exp: now + DAY_SECONDS * 1000 },
+    global: { k: `g:${day}`, exp: now + DAY_SECONDS * 1000 },
+  };
 
-  const windowCount = await bump(env.TAROT_KV, windowKey, WINDOW_SECONDS + 60);
+  if (env.TAROT_DB) {
+    try {
+      const windowCount = await hit(env.TAROT_DB, keys.window.k, keys.window.exp);
+      if (windowCount > PER_IP_WINDOW_LIMIT) {
+        return { ok: false, reason: '这个地址问得太急了，十分钟后再来。', retryAfter: WINDOW_SECONDS };
+      }
+      const dayCount = await hit(env.TAROT_DB, keys.ipDay.k, keys.ipDay.exp);
+      if (dayCount > PER_IP_DAY_LIMIT) {
+        return { ok: false, reason: '今天已经问到 30 次了，明天再坐回牌桌吧。', retryAfter: 3600 };
+      }
+      const globalCount = await hit(env.TAROT_DB, keys.global.k, keys.global.exp);
+      if (globalCount > GLOBAL_DAY_LIMIT) {
+        return { ok: false, reason: '今晚牌桌太挤了，明天再来。', retryAfter: 3600 };
+      }
+      return { ok: true };
+    } catch (err) {
+      // 计数库出问题时不连坐：放行这次请求，但把错误留在日志里。
+      console.error('[limits] D1 计数失败，已放行：', err);
+      return { ok: true };
+    }
+  }
+
+  if (!env.TAROT_KV) return { ok: true }; // 本地联调没有存储，先放行
+
+  const windowCount = await bump(env.TAROT_KV, keys.window.k, WINDOW_SECONDS + 60);
   if (windowCount > PER_IP_WINDOW_LIMIT) {
     return { ok: false, reason: '这个地址问得太急了，十分钟后再来。', retryAfter: WINDOW_SECONDS };
   }
-
-  const dayCount = await bump(env.TAROT_KV, dayKey, DAY_SECONDS);
+  const dayCount = await bump(env.TAROT_KV, keys.ipDay.k, DAY_SECONDS);
   if (dayCount > PER_IP_DAY_LIMIT) {
     return { ok: false, reason: '今天已经问到 30 次了，明天再坐回牌桌吧。', retryAfter: 3600 };
   }
-
-  const globalCount = await bump(env.TAROT_KV, globalKey, DAY_SECONDS);
+  const globalCount = await bump(env.TAROT_KV, keys.global.k, DAY_SECONDS);
   if (globalCount > GLOBAL_DAY_LIMIT) {
     return { ok: false, reason: '今晚牌桌太挤了，明天再来。', retryAfter: 3600 };
   }
-
   return { ok: true };
 }
 
