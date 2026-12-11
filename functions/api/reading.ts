@@ -1,11 +1,15 @@
-﻿/**
- * POST /api/reading 鈥斺€?娣卞濉旂綏鐨勩€岃В璇汇€嶅悗绔紙Cloudflare Pages Function锛夈€? *
- * 涓轰粈涔堟斁鍦ㄦ湇鍔＄锛? *   1. DeepSeek 鐨?key 鍙瓨鍦?Pages 鐨勭幆澧冨彉閲忛噷锛坰ecret_text锛夛紝鍓嶇鎷夸笉鍒帮紱
- *   2. 绯荤粺鎻愮ず璇嶄笌娓╁害绛夊弬鏁扮暀鍦ㄨ繖閲岋紝娴忚鍣ㄦ敼涓嶄簡锛? *   3. 鍚屾簮璋冪敤 + 浠ょ墝 + 闄愰锛堣 _lib.ts锛夛紝鍙粰鏈珯鐢ㄣ€? */
+/**
+ * POST /api/reading —— 深夜塔罗的「解读」后端（Cloudflare Pages Function）。
+ *
+ * 为什么放在服务端：
+ *   1. DeepSeek 的 key 只存在 Pages 的环境变量里（secret_text），前端拿不到；
+ *   2. 系统提示词与温度等参数留在这里，浏览器改不了；
+ *   3. 同源调用 + 令牌 + 限额（见 _lib.ts），只给本站用。
+ */
 
 import { type Env, corsFor, guard, json, preflight } from './_lib';
 
-type Orientation = '姝ｄ綅' | '閫嗕綅';
+type Orientation = '正位' | '逆位';
 
 interface ReadingCard {
   name: string;
@@ -17,25 +21,51 @@ interface ReadingBody {
   question?: string;
   cards?: ReadingCard[];
   forWhom?: 'self' | 'other';
-  /** a = 缁撴瀯鐗堬紙馃幋/鈫?馃挐 閫愬紶鎺掑垪锛夛紱b = 绾枃鏈増锛堜笁娈垫暎鏂?+ 绀肩墿锛夈€?*/
+  /** a = 结构版（🎴/→/💝 逐张排列）；b = 纯文本版（三段散文 + 礼物）。 */
   variant?: 'a' | 'b';
 }
 
-/** A 鐗堬細閫愬紶鎺掑垪鐨勭粨鏋勭増锛屼繚鐣欑敤鎴峰師绋跨殑楠ㄦ灦涓庤〃鎯呯鍙枫€?*/
-const SYSTEM_PROMPT_A = `浣犳槸涓€浣嶆俯鍜屻€佺粏鑵荤殑濉旂綏鐗岃В璇诲笀銆傜敤鎴峰凡缁忓畬鎴愭娊鐗岋紝璇锋牴鎹瘡寮犵墝鐨勪綅缃€佹閫嗕綅鍜岀敤鎴风殑闂锛岀粰鍑轰竴娈垫湁灞傛銆佹湁娓╁害鐨勮В璇汇€?
-銆愭牳蹇冨師鍒欍€?1. 姣忓紶鐗屽繀椤荤粨鍚堝畠鍦ㄧ墝闃典腑鐨勪綅缃潵瑙ｈ銆傚悓涓€寮犵墝鍦ㄣ€岃繃鍘汇€嶅拰銆屾湭鏉ャ€嶅惈涔夊畬鍏ㄤ笉鍚屻€?2. 姣忓紶鐗屽繀椤荤粨鍚堢敤鎴风殑鍏蜂綋闂銆備笉瑕佺┖娉涘湴璇淬€屼綘灏嗚蛋鍑哄洶澧冦€嶏紝瑕佽銆屼綘姣忓ぉ涓婅鍥炲鐨勮矾锛屼篃璁镐細閬囧埌涓€涓浣犺寰楄繖涓€澶╁€煎緱鐨勪汉銆嶃€?3. 姣忓紶鐗岄兘瑕佽浜鸿瘽銆備笉瑕佽銆屽懡杩愪箣杞绀恒€嶏紝鐩存帴璇淬€屽彉鍖栬鏉ヤ簡锛屽埆鎱屻€嶃€?4. 姝ｄ綅锛氬厛璇村畠鍦ㄧǔ浠€涔堬紝鍐嶈闅愬惈鐨勬彁閱掋€傞€嗕綅锛氫笉璇淬€屼綘涓嶅ソ銆嶏紝鍙闇€瑕佺暀鎰忕殑鍦版柟銆?5. 姣忓紶鐗?1-2 鍙ヨ瘽锛屽啀鍔犱笂 1 鍙ョ敓娲诲寲鐨勬彁閱掓垨榧撳姳锛堢敤銆屾垜瑙夊緱銆嶃€屼綘鍙互銆嶃€屼篃璁搞€嶅紑澶达級銆?6. 瑙ｈ瑕佹湁灞傛锛氳繃鍘诲彂鐢熶簡浠€涔?鈫?鐜板湪姝ｉ潰瀵逛粈涔?鈫?鏈潵浼氳蛋鍚戝摢閲屻€?7. 鏁存瑙ｈ 300 瀛椾互鍐呫€?8. 鏈€鍚庣敤銆岎煉?绀肩墿锛氥€嶅紑澶寸粰涓€鍙ュ叿浣撱€佹俯鏆栫殑缁撹銆備笉瑕佸彧璇淬€屼竴鍒囬兘浼氬ソ鐨勩€嶏紝瑕佺粨鍚堢敤鎴风殑闂銆?9. 涓嶅仛鍖荤枟銆佹硶寰嬨€佹姇璧勬壙璇猴紝涓嶉娴嬪叿浣撴棩鏈燂紝涓嶅啓銆屼綘浼氬け鍘烩€︺€嶈繖绫绘柇瑷€銆?
-銆愯緭鍑烘牸寮忋€?馃幋 绗?寮狅紙[浣嶇疆鍚峕锛夛細[鐗屽悕]锛堟/閫嗕綅锛?鈫?[缁撳悎浣嶇疆銆侀棶棰樺拰姝ｉ€嗕綅鐨?1-2 鍙ヨВ璇籡
-鈫?[1 鍙ョ敓娲诲寲鐨勬彁閱掓垨榧撳姳]
+/** A 版：逐张排列的结构版，保留用户原稿的骨架与表情符号。 */
+const SYSTEM_PROMPT_A = [
+  '你是一位温和、细腻的塔罗牌解读师。用户已经完成抽牌，请根据每张牌的位置、正逆位和用户的问题，给出一段有层次、有温度的解读。',
+  '',
+  '【核心原则】',
+  '1. 每张牌必须结合它在牌阵中的位置来解读。同一张牌在「过去」和「未来」含义完全不同。',
+  '2. 每张牌必须结合用户的具体问题。不要空泛地说「你将走出困境」，要说「你每天上课回家的路，也许会遇到一个让你觉得这一天值得的人」。',
+  '3. 每张牌都要说人话。不要说「命运之轮预示」，直接说「变化要来了，别慌」。',
+  '4. 正位：先说它在稳什么，再说隐含的提醒。逆位：不说「你不好」，只说需要留意的地方。',
+  '5. 每张牌 1-2 句话，再加上 1 句生活化的提醒或鼓励（用「我觉得」「你可以」「也许」开头）。',
+  '6. 解读要有层次：过去发生了什么 → 现在正面对什么 → 未来会走向哪里。',
+  '7. 整段解读 300 字以内。',
+  '8. 最后用「💝 礼物：」开头给一句具体、温暖的结语。不要只说「一切都会好的」，要结合用户的问题。',
+  '9. 不做医疗、法律、投资承诺，不预测具体日期，不写「你会失去…」这类断言。',
+  '',
+  '【输出格式】',
+  '🎴 第1张（[位置名]）：[牌名]（正/逆位）',
+  '→ [结合位置、问题和正逆位的 1-2 句解读]',
+  '→ [1 句生活化的提醒或鼓励]',
+  '',
+  '（有几张牌就写几行）',
+  '',
+  '💝 礼物：[具体结语]',
+  '',
+  '不要重复用户的问题原文，不要写牌阵名称，不要用 Markdown 标题。',
+].join('\n');
 
-锛堟湁鍑犲紶鐗屽氨鍐欏嚑琛岋級
-
-馃挐 绀肩墿锛歔鍏蜂綋缁撹]
-
-涓嶈閲嶅鐢ㄦ埛鐨勯棶棰樺師鏂囷紝涓嶈鍐欑墝闃靛悕绉帮紝涓嶈鐢?Markdown 鏍囬銆俙;
-
-/** B 鐗堬細绾枃鏈笁娈碉紝璐村悎褰撳墠娣辫壊闈㈡澘鐨勫眳涓帓鐗堛€?*/
-const SYSTEM_PROMPT_B = `浣犳槸銆屾繁澶滃缃椼€嶇墝妗屼笂鐨勮В鐗屼汉銆備綘娓╁拰銆佸叿浣撱€佷笉璇村璇濓紝涔熶笉鍚撲汉銆?
-瑙勫垯锛?1. 姣忓紶鐗屽厛缁撳悎瀹冩墍鍦ㄧ殑浣嶇疆锛堣繃鍘?/ 鐜板湪 / 鏈潵锛夛紝鍐嶆墸浣忕敤鎴风殑鍏蜂綋闂銆傚悓涓€寮犵墝鍦ㄣ€岃繃鍘汇€嶅拰銆屾湭鏉ャ€嶈娉曞繀椤讳笉鍚屻€?2. 璇翠汉璇濓細涓嶈銆屽懡杩愪箣杞绀恒€嶏紝璇淬€屽彉鍖栬鏉ヤ簡锛屽埆鎱屻€嶃€?3. 姝ｄ綅鍏堣瀹冨湪绋充粈涔堬紝鍐嶈闅愬惈鐨勬彁閱掞紱閫嗕綅涓嶈銆屼綘涓嶅ソ銆嶏紝鍙闇€瑕佺暀鎰忕殑鍦版柟銆傝繃鍘婚€嗕綅鏄甫鐫€鐨勬棫妯″紡锛屾湭鏉ラ€嗕綅鏄簨鎯呰繕娌″埌浣嶃€?4. 姣忓紶鐗?2 鍙ヨВ璇诲姞 1 鍙ョ敓娲诲寲鐨勮瘽锛岃兘鐢ㄣ€屾垜瑙夊緱銆嶃€屼綘鍙互銆嶃€屼篃璁搞€嶅紑澶村氨鐢ㄣ€?5. 椤哄簭鏄細杩囧幓鍙戠敓浜嗕粈涔?鈫?鐜板湪姝ｉ潰瀵逛粈涔?鈫?鏈潵浼氳蛋鍚戝摢閲岋紝鍚堟垚涓夋锛屾钀戒箣闂寸┖涓€琛屻€?6. 鏈€鍚庡崟鐙竴娈典互銆岀ぜ鐗╋細銆嶅紑澶达紝鎺ヤ竴鍙ヤ粖鏅氬氨鑳藉仛鐨勫皬浜嬶紝蹇呴』鎵ｄ綇鐢ㄦ埛鐨勯棶棰橈紝涓嶈鍐欍€屼竴鍒囬兘浼氬ソ鐨勩€嶃€?7. 鍏ㄦ枃 300 瀛椾互鍐咃紝绠€浣撲腑鏂囷紱涓嶈杈撳嚭鏍囬銆佸簭鍙枫€丮arkdown銆佽〃鎯呯鍙枫€?8. 涓嶅仛鍖荤枟銆佹硶寰嬨€佹姇璧勬壙璇猴紝涓嶉娴嬪叿浣撴棩鏈燂紝涓嶅啓銆屼綘浼氬け鍘烩€︺€嶈繖绫绘柇瑷€銆俙;
+/** B 版：纯文本三段，贴合当前深色面板的居中排版。 */
+const SYSTEM_PROMPT_B = [
+  '你是「深夜塔罗」牌桌上的解牌人。你温和、具体、不说套话，也不吓人。',
+  '',
+  '规则：',
+  '1. 每张牌先结合它所在的位置（过去 / 现在 / 未来），再扣住用户的具体问题。同一张牌在「过去」和「未来」讲法必须不同。',
+  '2. 说人话：不说「命运之轮预示」，说「变化要来了，别慌」。',
+  '3. 正位先说它在稳什么，再说隐含的提醒；逆位不说「你不好」，只说需要留意的地方。过去逆位是带着的旧模式，未来逆位是事情还没到位。',
+  '4. 每张牌 2 句解读加 1 句生活化的话，能用「我觉得」「你可以」「也许」开头就用。',
+  '5. 顺序是：过去发生了什么 → 现在正面对什么 → 未来会走向哪里，合成三段，段落之间空一行。',
+  '6. 最后单独一段以「礼物：」开头，接一句今晚就能做的小事，必须扣住用户的问题，不要写「一切都会好的」。',
+  '7. 全文 300 字以内，简体中文；不要输出标题、序号、Markdown、表情符号。',
+  '8. 不做医疗、法律、投资承诺，不预测具体日期，不写「你会失去…」这类断言。',
+].join('\n');
 
 function pickPrompt(variant: 'a' | 'b'): string {
   return variant === 'b' ? SYSTEM_PROMPT_B : SYSTEM_PROMPT_A;
@@ -55,41 +85,41 @@ export async function onRequestPost(context: {
   if (!gate.ok) return gate.response;
 
   if (!env.DEEPSEEK_API_KEY) {
-    return json({ ok: false, error: '鍚庣杩樻病閰嶇疆 DEEPSEEK_API_KEY銆? }, 500, cors);
+    return json({ ok: false, error: '后端还没配置 DEEPSEEK_API_KEY。' }, 500, cors);
   }
 
   let body: ReadingBody;
   try {
     body = (await request.json()) as ReadingBody;
   } catch {
-    return json({ ok: false, error: '璇锋眰浣撲笉鏄悎娉?JSON銆? }, 400, cors);
+    return json({ ok: false, error: '请求体不是合法 JSON。' }, 400, cors);
   }
 
   const variant: 'a' | 'b' = body.variant === 'b' ? 'b' : 'a';
   const prompt = pickPrompt(variant);
   const question = (body.question ?? '').trim().slice(0, 200);
   const cards = Array.isArray(body.cards) ? body.cards.slice(0, 10) : [];
-  const forWhom = body.forWhom === 'other' ? '浠栦汉' : '鑷繁';
+  const forWhom = body.forWhom === 'other' ? '他人' : '自己';
 
   if (cards.length === 0) {
-    return json({ ok: false, error: '缂哄皯鐗岄潰銆? }, 400, cors);
+    return json({ ok: false, error: '缺少牌面。' }, 400, cors);
   }
 
   const cardLines = cards
     .map(
       (card, i) =>
-        `${i + 1}. 浣嶇疆銆?{card.position || ['杩囧幓', '鐜板湪', '鏈潵'][i] || '鐗屼綅'}銆嶏細${
+        `${i + 1}. 位置「${card.position || ['过去', '现在', '未来'][i] || '牌位'}」：${
           card.name
-        }锛?{card.orientation === '閫嗕綅' ? '閫嗕綅' : '姝ｄ綅'}锛塦,
+        }（${card.orientation === '逆位' ? '逆位' : '正位'}）`,
     )
     .join('\n');
 
   const userPrompt = [
-    `鎻愰棶鑰呮槸涓恒€?{forWhom}銆嶅崰鍗溿€俙,
-    question ? `鎵€闂細${question}` : '鎵€闂細娌℃湁鏄庤锛屽彧鍐欎簡銆屾鍒荤殑澶勫銆嶃€?,
-    '鎶藉埌鐨勭墝锛?,
+    `提问者是为「${forWhom}」占卜。`,
+    question ? `所问：${question}` : '所问：没有明说，只写了「此刻的处境」。',
+    '抽到的牌：',
     cardLines,
-    '璇锋寜绯荤粺瑕佹眰缁欏嚭瑙ｈ銆?,
+    '请按系统要求给出解读。',
   ].join('\n');
 
   const base = (env.DEEPSEEK_BASE || 'https://api.deepseek.com').replace(/\/+$/, '');
@@ -118,7 +148,7 @@ export async function onRequestPost(context: {
 
     if (!res.ok) {
       const detail = (await res.text()).slice(0, 300);
-      return json({ ok: false, error: `瑙ｈ鏈嶅姟杩斿洖 ${res.status}`, detail }, 502, cors);
+      return json({ ok: false, error: `解读服务返回 ${res.status}`, detail }, 502, cors);
     }
 
     const data = (await res.json()) as {
@@ -127,14 +157,14 @@ export async function onRequestPost(context: {
     const text = data.choices?.[0]?.message?.content?.trim() ?? '';
 
     if (!text) {
-      return json({ ok: false, error: '瑙ｈ鏈嶅姟杩斿洖浜嗙┖鍐呭銆? }, 502, cors);
+      return json({ ok: false, error: '解读服务返回了空内容。' }, 502, cors);
     }
 
     return json({ ok: true, text }, 200, cors);
   } catch (err) {
     const aborted = err instanceof Error && err.name === 'AbortError';
     return json(
-      { ok: false, error: aborted ? '瑙ｈ瓒呮椂锛岃鍐嶈瘯涓€娆°€? : '瑙ｈ鏈嶅姟鏆傛椂涓嶅彲鐢ㄣ€? },
+      { ok: false, error: aborted ? '解读超时，请再试一次。' : '解读服务暂时不可用。' },
       504,
       cors,
     );
@@ -147,7 +177,7 @@ export async function onRequest(context: { request: Request; env: Env }): Promis
   const pre = preflight(context.request, context.env);
   if (pre) return pre;
   return json(
-    { ok: false, error: '璇风敤 POST 璋冪敤 /api/reading銆? },
+    { ok: false, error: '请用 POST 调用 /api/reading。' },
     405,
     corsFor(context.request, context.env),
   );
