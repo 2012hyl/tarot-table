@@ -67,9 +67,6 @@ async function getToken(force = false): Promise<string> {
 
 /** 生成解读；失败时抛出可直接展示给用户的中文错误。 */
 export async function requestReading(payload: ReadingPayload): Promise<string> {
-  /** 调试用：地址带 ?variant=a|b 可以切两版提示词对比。 */
-  const variant = new URLSearchParams(window.location.search).get('variant');
-
   const send = async (token: string): Promise<{ res: Response; data: ApiEnvelope }> => {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 30_000);
@@ -79,7 +76,7 @@ export async function requestReading(payload: ReadingPayload): Promise<string> {
         signal: controller.signal,
         credentials: 'same-origin',
         headers: { 'content-type': 'application/json', 'x-tarot-token': token },
-        body: JSON.stringify(variant ? { ...payload, variant } : payload),
+        body: JSON.stringify(payload),
       });
       return { res, data: await readJson(res) };
     } finally {
