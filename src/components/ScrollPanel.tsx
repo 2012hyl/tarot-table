@@ -6,12 +6,12 @@ import {
   isWithinCooldown,
   QUESTION_MAX_LEN,
   QUESTION_MIN_CJK,
-  rewriteConcrete,
   rewriteYesNo,
   validateQuestion,
 } from '../logic/deck';
 import { requestSuggestions } from '../api/refine';
-import { track } from '../api/beacon';
+
+const HINT_DEFAULT = '问题这样问说不定更好';
 
 /** 同一问题短期不重问（规则 4）：十分钟内重复提问只提示、不再抽牌。 */
 const COOLDOWN_MS = 10 * 60 * 1000;
@@ -23,8 +23,7 @@ const VERDICT_TEXT: Record<string, string> = {
   meaningless: '这不像一个问题——写下你真正想弄明白的那件事。',
   'too-long': '问题太长了，留一句最想知道的就好。',
   'yes-no': '试着把「是不是」换成「会如何发展」，问题会更透亮。',
-  concrete: '「去哪」「几点」「买哪个」牌给不出答案——换成「这件事我该看重什么」，它才说得上话。',
-  taboo: '这件事塔罗不下判断——想继续的话，可以只问自己这一侧。',
+  taboo: '生死、输赢与司法之事，塔罗不涉——请换一个更贴近心意的问题。',
   cooldown: '同一件事，先让它沉淀——过一会儿再问，牌义才听得清。',
 };
 
@@ -49,6 +48,8 @@ export function ScrollPanel(): JSX.Element | null {
   const [verdict, setVerdict] = useState<string | null>(null);
   const [sealing, setSealing] = useState(false);
   const [tips, setTips] = useState<string[]>([]);
+  const [improving, setImproving] = useState(false);
+  const [hintText, setHintText] = useState('问题这样问说不定更好');
   const tipsCache = useRef<Map<string, string[]>>(new Map());
   const didAutoOpen = useRef(false);
   const sealTimer = useRef<number | null>(null);
@@ -81,6 +82,7 @@ export function ScrollPanel(): JSX.Element | null {
   // 边写边给改写建议（本地规则，不联网）
   useEffect(() => {
     if (!open) return;
+    setHintText(HINT_DEFAULT);
     const text = value.trim();
     if (countCjk(text) < QUESTION_MIN_CJK) {
       setTips([]);
@@ -90,19 +92,39 @@ export function ScrollPanel(): JSX.Element | null {
       setTips([]);
       return;
     }
-    const local = rewriteYesNo(text) ?? rewriteConcrete(text);
+    const local = rewriteYesNo(text);
     setTips(local ? [local] : []);
   }, [value, open]);
+
+  /** 「问题这样问说不定更好」：用户主动点，才去问后端要改写建议。 */
+  const improveAsk = useCallback(() => {
+    const key = value.trim();
+    if (!key || improving) return;
+    setImproving(true);
+    const local = rewriteYesNo(key);
+    void requestSuggestions(key).then((remote) => {
+      const merged = [...(local ? [local] : []), ...remote].filter(
+        (t, i, arr) => arr.indexOf(t) === i,
+      );
+      if (merged.length === 0) {
+        setHintText('暂时没有更好的问法');
+        setTips([]);
+      } else {
+        setHintText(HINT_DEFAULT);
+        setTips(merged.slice(0, 3));
+      }
+      setImproving(false);
+    });
+  }, [value, improving]);
 
   const submit = useCallback(() => {
     if (sealing) return; // 防重入：印章落下期间忽略连点
     const v = validateQuestion(value);
     if (!v.ok) {
       setVerdict(VERDICT_TEXT[v.reason ?? 'empty']);
-      track('ask_blocked', { step: 'scroll', reason: v.reason ?? 'empty' });
       // 问法有问题：先给本地改写，再让后端补一条更像人会问的
       const key = value.trim();
-      const local = rewriteYesNo(key) ?? rewriteConcrete(key);
+      const local = rewriteYesNo(key);
       setTips(local ? [local] : []);
       if (key.length >= 4 && !tipsCache.current.has(key)) {
         void requestSuggestions(key).then((remote) => {
@@ -118,7 +140,6 @@ export function ScrollPanel(): JSX.Element | null {
     const key = value.trim();
     if (isWithinCooldown(key, lastAsked, COOLDOWN_MS)) {
       setVerdict(VERDICT_TEXT.cooldown);
-      track('ask_blocked', { step: 'scroll', reason: 'cooldown' });
       return;
     }
     setTips([]);
@@ -127,7 +148,6 @@ export function ScrollPanel(): JSX.Element | null {
     // 落印的一瞬：印章压下 → 收卷
     setSealing(true);
     setQuestion(key);
-    track('ask_seal', { step: 'scroll', result: readingFor });
     if (sealTimer.current) window.clearTimeout(sealTimer.current);
     sealTimer.current = window.setTimeout(() => {
       setValue('');
@@ -138,7 +158,7 @@ export function ScrollPanel(): JSX.Element | null {
       store.resetDeck(true);
       store.setRitualStep('shuffle');
     }, 420);
-  }, [value, setQuestion, sealing, readingFor]);
+  }, [value, setQuestion, sealing]);
 
   // 仪式进行中（洗牌 / 切牌 / 抽牌）：卷轴完全收起，避免浮签与仪式头部重叠
   if (ritualStep != null) return null;
@@ -169,9 +189,14 @@ export function ScrollPanel(): JSX.Element | null {
 
   // 边写边提示：不必等落印才知道这句话能不能用（移动端尤其重要）
   const liveVerdict = value.trim() ? validateQuestion(value) : null;
-  const liveMsg =
-    liveVerdict && !liveVerdict.ok ? (VERDICT_TEXT[liveVerdict.reason ?? 'empty'] ?? null) : null;
+  const liveMsg = liveVerdict && !liveVerdict.ok ? (VERDICT_TEXT[liveVerdict.reason ?? 'empty'] ?? null) : null;
   const shownVerdict = verdict ?? liveMsg;
+  // 问题本身合格、且当前没有建议时，才给「主动求建议」的入口
+  const canImprove =
+    !sealing &&
+    tips.length === 0 &&
+    countCjk(value.trim()) >= QUESTION_MIN_CJK &&
+    Boolean(liveVerdict?.ok);
 
   return (
     <div className={styles.wrap}>
@@ -220,10 +245,20 @@ export function ScrollPanel(): JSX.Element | null {
             <span className={styles.inkLine} aria-hidden />
           </div>
 
-          {/* 没有判词时，这一行就说「不保存」——正在写字的人最需要看到它 */}
           <p className={shownVerdict ? styles.verdict : styles.verdictEmpty} role="status">
-            {shownVerdict ?? '问题只用于本次解读 · 不保存、不留记录'}
+            {shownVerdict ?? '\u00a0'}
           </p>
+
+          {canImprove && (
+            <button
+              type="button"
+              className={styles.improveHint}
+              onClick={improveAsk}
+              disabled={improving}
+            >
+              ✦ {hintText} ✦
+            </button>
+          )}
 
           {tips.length > 0 && (
             <div className={styles.tipsRow}>
@@ -237,7 +272,6 @@ export function ScrollPanel(): JSX.Element | null {
                     setValue(tip);
                     setVerdict(null);
                     setTips([]);
-                    track('tip_click', { step: 'scroll' });
                   }}
                 >
                   {tip}

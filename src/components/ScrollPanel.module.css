@@ -689,3 +689,32 @@
     height: clamp(340px, 62vh, 480px);
   }
 }
+/* 主动求建议：「✦ 问题这样问说不定更好 ✦」 */
+.improveHint {
+  margin: -4px 0 4px;
+  padding: 2px 8px;
+  border: 0;
+  background: none;
+  font-family: var(--font-zh);
+  font-size: 12.5px;
+  letter-spacing: 0.14em;
+  text-indent: 0.14em;
+  color: #8a4a2a;
+  opacity: 0.8;
+  cursor: pointer;
+  transition: opacity 0.18s ease;
+}
+
+.improveHint:hover,
+.improveHint:focus-visible {
+  opacity: 1;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  outline: none;
+}
+
+.improveHint:disabled {
+  opacity: 0.45;
+  cursor: default;
+  text-decoration: none;
+}

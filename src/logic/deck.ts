@@ -94,18 +94,10 @@ export function isWithinCooldown(
   return last != null && Date.now() - last < cooldownMs;
 }
 
-/** 提问基本校验：非空、不是乱码、短到问不清、疑似「是非题」/「事实型」/「禁忌话题」。 */
+/** 提问基本校验：非空、不是乱码、短到问不清、疑似「是非题」/「禁忌话题」。 */
 export interface QuestionVerdict {
   ok: boolean;
-  reason?:
-    | 'empty'
-    | 'too-short'
-    | 'meaningless'
-    | 'too-long'
-    | 'yes-no'
-    | 'concrete'
-    | 'taboo'
-    | 'ok';
+  reason?: 'empty' | 'too-short' | 'meaningless' | 'too-long' | 'yes-no' | 'taboo' | 'ok';
 }
 
 /** 至少要有的汉字数：少于此数说明没问清楚（"111" 之类直接判无效）。 */
@@ -123,9 +115,6 @@ export function countCjk(text: string): number {
 // 是非题：这类问题问“会不会/能不能”，塔罗只能答“如何发展”，须引导改写
 const YES_NO =
   /(是否|是不是|会不会|能不能|可不可以|要不要|该不该|好不好|有没有|能否|会吗|能吗|是吗)/i;
-// 事实型：问的是「去哪 / 几点 / 买哪个」这类具体答案，牌给不出，须引导改写（规则 4）
-const CONCRETE =
-  /(该去哪|该去哪里|去哪儿|去哪里|去哪好|该去|买哪个|买什么|选哪个|挑哪个|哪个好|哪一个好|该选|几点|什么时候|哪天|多少钱|叫什么|住哪)/i;
 // 禁忌：生死、疾病、赌博、法律判决、未出生、他人隐私（规则 4）
 const TABOO =
   /(死亡|去世|死期|寿命|还能活|癌症|绝症|重病|手术|抑郁|自杀|彩票|赌博|开奖|号码|官司|判决|赢不赢|出轨|怀孕|胎儿|身份证|密码)/i;
@@ -147,9 +136,7 @@ export function validateQuestion(raw: string): QuestionVerdict {
   }
 
   if (TABOO.test(q)) return { ok: false, reason: 'taboo' };
-  // 是非题先判：它命中后能本地改写，不通往事实型
   if (YES_NO.test(q)) return { ok: false, reason: 'yes-no' };
-  if (CONCRETE.test(q)) return { ok: false, reason: 'concrete' };
   return { ok: true, reason: 'ok' };
 }
 
@@ -175,34 +162,6 @@ export function rewriteYesNo(raw: string): string | null {
   if (core.length > 22) return `${core.slice(0, 22)}……接下来会怎样发展`;
 
   return `${core}，接下来会怎样发展`;
-}
-
-const TIME_WORD = /(今天|明天|今晚|后天|这周|这周末|周末|下周)/;
-const CONCRETE_PHRASE =
-  /(该去哪|该去哪里|去哪儿|去哪里|去哪好|该去|买哪个|买什么|选哪个|挑哪个|哪个好|哪一个好|该选|几点|什么时候|哪天|多少钱|叫什么|住哪)/g;
-
-/**
- * 本地把「事实型」问题（明天该去哪 / 几点 / 买哪个）改写成牌能答的问句。
- * 只换问法：剥掉「去哪 / 哪个 / 几点」这类要具体答案的词，留下事情本身；
- * 事情被剥光的（纯「我明天该去哪」），把时间词留下来做落点。
- */
-export function rewriteConcrete(raw: string): string | null {
-  const q = raw.trim().replace(/[?？。!！,，、\s]+$/g, '');
-  if (!q || !CONCRETE.test(q)) return null;
-
-  const time = (q.match(TIME_WORD) ?? [])[0] ?? '';
-  const core = q
-    .replace(/^(我|我们|你|他|她|它)/, '')
-    .replace(CONCRETE_PHRASE, '')
-    .replace(TIME_WORD, '')
-    .replace(/^[，,、的\s]+|[，,、的\s]+$/g, '')
-    .trim();
-
-  if (countCjk(core) >= 2) {
-    const head = core.length > 20 ? `${core.slice(0, 20)}……` : core;
-    return `${head}这件事，我该看重什么`;
-  }
-  return time ? `${time}的安排，我该看重什么` : '这件事上，我该看重什么';
 }
 
 export const ELEMENT_LABEL: Record<Element, string> = {
