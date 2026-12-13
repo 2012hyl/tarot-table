@@ -53,6 +53,14 @@ export class TarotCard extends Container {
 
   setReversed(v: boolean): void {
     this._reversed = v;
+    // 逆位 = 牌面上下倒转 180°（牌背对称，不用动）
+    this.faceSprite.rotation = v ? Math.PI : 0;
+  }
+
+  /** 落桌牌的层级基准：让「最近操作的那张」压在上面（每帧不再被强制改写）。 */
+  setZBase(z: number): void {
+    this.zBase = z;
+    if (!this.dragging) this.zIndex = z;
   }
 
   /** 立即设置旋转角度（不带动画，拖拽转向时用） */
@@ -110,6 +118,7 @@ export class TarotCard extends Container {
   private flipToRevealed = false;
 
   private free = false;
+  private zBase = 10;
   private callbacks: CardCallbacks = {};
 
   constructor(def: CardDef, canvas: HTMLCanvasElement, back: Texture, face: Texture) {
@@ -405,11 +414,22 @@ export class TarotCard extends Container {
 
   private onNativeUp = (e: PointerEvent): void => {
     if (!this.dragging || e.pointerId !== this.pointerId) return;
+    // 系统取消（来电/系统手势）不算松手：安静归堆，不参与甩出判定
+    const cancelled = e.type === 'pointercancel';
+    // 停住一会儿再松手：按停滞时长衰减速度，避免用陈旧速度判定「甩出去」
+    const dtStop = (performance.now() - this.lastT) / 1000;
+    if (dtStop > 0.05) {
+      const k = Math.exp(-dtStop / 0.09);
+      this.vx *= k;
+      this.vy *= k;
+    }
     this.dragging = false;
     this.cursor = 'grab';
     this.removeNativeListeners();
     this.setState('released');
-    const decision = this.callbacks.onRelease?.(this) ?? { mode: 'deck' as SettleMode, x: 0, y: 0 };
+    const decision = cancelled
+      ? ({ mode: 'deck' as SettleMode, x: 0, y: 0 })
+      : this.callbacks.onRelease?.(this) ?? { mode: 'deck' as SettleMode, x: 0, y: 0 };
     this.settleMode = decision.mode;
     this.targetX = decision.x;
     this.targetY = decision.y;
@@ -449,6 +469,6 @@ export class TarotCard extends Container {
     this.y = this.py + this.liftY;
     this.rotation = this.rot;
     this.scale.set(this.scaleCur);
-    if (this.free) this.zIndex = this.dragging ? 30 : 10;
+    if (this.free) this.zIndex = this.dragging ? 30 : this.zBase;
   }
 }

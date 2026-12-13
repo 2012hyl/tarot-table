@@ -20,7 +20,8 @@ const DICT_MINOR = '小阿卡纳 = 战术 / 日常执行 / 微观分析（如心
 const ZHIPU_URL = 'https://open.bigmodel.cn/api/paas/v4/chat/completions';
 
 function AttributeVerify(): JSX.Element {
-  const [key, setKey] = useState(() => (import.meta.env.VITE_ZHIPU_API_KEY as string | undefined) ?? '');
+  // 只接受当场输入：构建期密钥会被内联进公开 JS
+  const [key, setKey] = useState('');
   const [cardId, setCardId] = useState<string>(FULL_DECK[0].id);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState('');

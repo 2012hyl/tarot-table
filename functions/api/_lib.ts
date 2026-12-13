@@ -127,7 +127,8 @@ async function sign(secret: string, payload: string): Promise<string> {
   return hex(sig);
 }
 
-function safeEqual(a: string, b: string): boolean {
+function safeEqual(a: string | undefined, b: string | undefined): boolean {
+  if (typeof a !== 'string' || typeof b !== 'string') return false;
   if (a.length !== b.length) return false;
   let diff = 0;
   for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
@@ -147,7 +148,10 @@ export async function verifyToken(
   origin: string,
 ): Promise<boolean> {
   if (!token || !env.TAROT_SESSION_SECRET) return false;
-  const [expRaw, mac] = token.split('.');
+  const parts = token.split('.');
+  if (parts.length !== 2) return false;
+  const [expRaw, mac] = parts;
+  if (!expRaw || !mac) return false;
   const exp = Number(expRaw);
   if (!Number.isFinite(exp) || exp < Date.now()) return false;
   const expected = await sign(env.TAROT_SESSION_SECRET, `${exp}|${origin}`);

@@ -1,5 +1,9 @@
-import { useEffect, useState } from 'react';
-import { ShuffleStage } from '../shuffle-demo/main';
+import { lazy, Suspense, useEffect, useState } from 'react';
+
+// 洗牌演示层体量大（自带一套 pixi 场景），单独拆 chunk：主包不再背它，进洗牌时才加载
+const ShuffleStage = lazy(() =>
+  import('../shuffle-demo/main').then((m) => ({ default: m.ShuffleStage })),
+);
 import { useTarotStore } from '../store/tarotStore';
 import { requestReading, toReadingCards } from '../api/reading';
 import styles from './RitualFlow.module.css';
@@ -70,7 +74,9 @@ export function RitualFlow(): JSX.Element | null {
           {question && <span className={styles.question}>所问 · {question}</span>}
           <span className={styles.hint}>在牌堆上左右快速扫动 · 停手片刻自会聚拢</span>
         </header>
-        <ShuffleStage transparent done={() => setStep('cut')} />
+        <Suspense fallback={null}>
+          <ShuffleStage transparent done={() => setStep('cut')} />
+        </Suspense>
       </div>
     );
   }
@@ -113,6 +119,10 @@ export function RitualFlow(): JSX.Element | null {
             ))}
           </div>
         )}
+
+        <p className={styles.disclaimer}>
+          仅供自我梳理与娱乐 · 不构成医疗、法律或投资建议 · 决定权在你
+        </p>
 
         <button className={styles.primaryBtn} onClick={() => setStep(null)}>
           回到牌桌

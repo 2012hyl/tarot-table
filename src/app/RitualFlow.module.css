@@ -245,3 +245,12 @@
   border-color: #c6a15b;
   background: rgba(198, 161, 91, 0.12);
 }
+
+/* 合规：把“仅供娱乐 / 决定权在你”固定放在解读末尾 */
+.disclaimer {
+  margin: 18px 0 2px;
+  text-align: center;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: rgba(190, 168, 128, 0.52);
+}

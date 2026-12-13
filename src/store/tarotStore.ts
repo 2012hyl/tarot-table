@@ -46,7 +46,7 @@ interface TarotState {
   setDeckCount(count: number): void;
   pushEvent(kind: SceneEventKind, label: string): void;
   setQuestion(question: string | null): void;
-  resetDeck(): void;
+  resetDeck(keepQuestion?: boolean): void;
 }
 
 const MAX_EVENTS = 6;
@@ -88,10 +88,18 @@ export const useTarotStore = create<TarotState>()((set, get) => ({
     set((s) => ({
       events: [{ t: Date.now(), kind, label }, ...s.events].slice(0, MAX_EVENTS),
     })),
-  resetDeck: () => {
+  resetDeck: (keepQuestion = false) => {
     const api = get().sceneApi;
     if (!api) return;
     api.resetDeck();
+    // 归位＝重来一副：牌面状态、事件、解读全部清空，避免 HUD 挂着上一局的牌
+    set((s) => ({
+      cards: {},
+      events: [],
+      reading: [],
+      deckCount: 0,
+      question: keepQuestion ? s.question : null,
+    }));
     get().pushEvent('reset', '牌堆归位');
   },
 }));

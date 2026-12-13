@@ -58,7 +58,7 @@ export function Hud(): JSX.Element {
           <h1 className={styles.title}>深夜塔罗</h1>
           <p className={styles.subtitle}>THE NIGHT TABLE · 静候</p>
         </div>
-        <button type="button" className={styles.reset} onClick={resetDeck}>
+        <button type="button" className={styles.reset} onClick={() => resetDeck()}>
           归位
         </button>
       </header>

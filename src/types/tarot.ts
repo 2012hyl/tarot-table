@@ -1,8 +1,5 @@
 export type CardState = 'idle' | 'hover' | 'pressed' | 'dragging' | 'released' | 'settling';
 
-/** 仪式步骤（状态机；洗牌开始后问题即锁定）。 */
-export type RitualStep = 'table' | 'intention' | 'shuffle' | 'cut' | 'draw' | 'reveal' | 'afterglow';
-
 export type Suit = 'major' | 'cups' | 'wands' | 'swords' | 'pentacles';
 
 export type Element = 'fire' | 'water' | 'air' | 'earth';

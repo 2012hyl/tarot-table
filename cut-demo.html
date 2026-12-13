@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>切牌手感实验 · 深夜塔罗</title>
+    <style>
+      :root {
+        --ink: #e9dcc3;
+        --gold: rgba(198, 161, 91, 0.82);
+        --dim: rgba(198, 161, 91, 0.42);
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        background: radial-gradient(circle at 62% 58%, #2a2118 0%, #171310 46%, #0c0907 100%);
+        color: var(--ink);
+        font-family: "Songti SC", "Noto Serif SC", "STSong", serif;
+        overflow: hidden;
+        user-select: none;
+      }
+      #app { position: fixed; inset: 0; }
+      #app canvas { display: block; touch-action: none; }
+
+      .hud {
+        position: fixed;
+        left: 32px;
+        top: 28px;
+        pointer-events: none;
+        letter-spacing: 0.14em;
+      }
+      .hud h1 {
+        margin: 0 0 10px;
+        font-size: 17px;
+        font-weight: 400;
+        color: var(--gold);
+      }
+      .hud .honor {
+        margin: 0 0 18px;
+        font-size: 10px;
+        letter-spacing: 0.34em;
+        color: var(--dim);
+        text-transform: uppercase;
+        font-family: ui-serif, Georgia, serif;
+      }
+      #hint {
+        margin: 0;
+        font-size: 13px;
+        color: rgba(233, 220, 195, 0.86);
+      }
+      #sub {
+        margin: 8px 0 0;
+        font-size: 11.5px;
+        color: var(--dim);
+        letter-spacing: 0.1em;
+      }
+
+      .foot {
+        position: fixed;
+        left: 32px;
+        bottom: 24px;
+        right: 32px;
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        font-size: 11px;
+        color: var(--dim);
+        letter-spacing: 0.16em;
+      }
+      #fps { min-width: 64px; }
+      button {
+        margin-left: auto;
+        background: transparent;
+        border: 1px solid rgba(198, 161, 91, 0.34);
+        color: rgba(233, 220, 195, 0.8);
+        font: inherit;
+        font-size: 11.5px;
+        letter-spacing: 0.2em;
+        padding: 7px 16px;
+        border-radius: 2px;
+        cursor: pointer;
+      }
+      button:hover { border-color: rgba(198, 161, 91, 0.7); color: #f2e6cf; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+
+    <div class="hud">
+      <h1>切牌 · 手感实验</h1>
+      <p class="honor">The Cut — feel test</p>
+      <p id="hint">按住牌堆，向下拖开第一刀</p>
+      <p id="sub">松手即落；二分一刀，三分两刀</p>
+    </div>
+
+    <div class="foot">
+      <span id="fps">-- fps</span>
+      <button id="reset">重 置</button>
+    </div>
+
+    <script type="module" src="/src/demo/cut-demo.ts"></script>
+  </body>
+</html>

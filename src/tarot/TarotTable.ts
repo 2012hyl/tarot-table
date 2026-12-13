@@ -1,8 +1,9 @@
-import {
+﻿import {
   Application,
   Assets,
   Container,
   FederatedPointerEvent,
+  Graphics,
   Sprite,
   TilingSprite,
   Texture,
@@ -13,7 +14,7 @@ import { createBackTexture } from './CardBack';
 import { createFaceTexture } from './CardFace';
 import type { CardDef } from '../types/tarot';
 import { FULL_DECK } from '../logic/catalog';
-import { isReversed, newShuffledPile, cutTwo } from '../logic/deck';
+import { isReversed, newShuffledPile } from '../logic/deck';
 import {
   createCandleGlowTexture,
   createContactShadowTexture,
@@ -53,6 +54,9 @@ export class TarotTable {
   /** 当前牌库（一副已洗的 78 张，决定抽牌顺序）。 */
   private pile: CardDef[] = [];
   private freeCards: TarotCard[] = [];
+  /** 已经落桌的牌：可以随手再挪，不再计入抽牌数 */
+  private placed = new Set<TarotCard>();
+  private zSeq = 0;
   private faceTextures = new Map<string, Texture>();
 
   private candle!: Sprite;
@@ -88,10 +92,20 @@ export class TarotTable {
   private turnStartX = 0;
   private turnStartRot = 0;
   private turnDragging = false;
+  private turnPointerId = -1;
   /** 转向吸附补间（牌在 update 里自己缓动，Deck 的牌不走物理循环）。 */
   private turnAnim: { from: number; to: number; t0: number } | null = null;
-  /** 三分：已切的次数（三分三份，需切两刀）。 */
-  private cutTimes = 0;
+  /** 切牌阶段：每摞张数（按牌序从底到顶），空数组＝未进入切牌。 */
+  private cutSegments: number[] = [];
+  /** 三分：点选叠序（先后＝从上到下）。 */
+  private cutPick: number[] = [];
+  /** 切牌热区（每摞一个），比牌面略大，方便点按。 */
+  private cutHits: Graphics[] = [];
+  private cutLayer!: Container;
+  /** 当前正在切的那一摞。 */
+  private cutTarget = -1;
+  private cutPointerId = -1;
+  private unsubStep: (() => void) | null = null;
 
   constructor(private host: HTMLElement) {}
 
@@ -134,6 +148,18 @@ export class TarotTable {
     this.root = new Container();
     this.root.sortableChildren = true;
     this.app.stage.addChild(this.root);
+
+    // 切牌热区层：压在牌堆与暗角之上，只承载“按摞拖开 / 点选叠序”
+    this.cutLayer = new Container();
+    this.cutLayer.zIndex = 7;
+    this.root.addChild(this.cutLayer);
+
+    // 仪式步骤变化：进入切牌就摆好牌摞，离开就清掉热区
+    this.unsubStep = useTarotStore.subscribe((s, prev) => {
+      if (s.ritualStep === prev.ritualStep) return;
+      if (s.ritualStep === 'cut') this.enterCutStage();
+      else this.clearCutHits();
+    });
 
     this.buildAtmosphere();
     await this.buildDeck();
@@ -180,7 +206,11 @@ export class TarotTable {
     this.awaitingTurn = false;
     this.turnAnim = null;
     this.drawIdx = 0;
-    this.cutTimes = 0;
+    this.cutSegments = [];
+    this.cutPick = [];
+    this.cutTarget = -1;
+    this.cutDrag = 0;
+    this.clearCutHits();
     const store = useTarotStore.getState();
     store.setRitualStep(null);
     store.setReading([]);
@@ -190,11 +220,14 @@ export class TarotTable {
       card.destroyCard();
     }
     this.freeCards = [];
+    this.placed.clear();
     // 重建一副全新洗牌的牌库（归位 = 重来一副）
     void this.buildDeck();
   }
 
   destroy(): void {
+    this.unsubStep?.();
+    this.unsubStep = null;
     this.ro?.disconnect();
     this.ro = null;
     window.removeEventListener('resize', this.onWindowResize);
@@ -352,8 +385,8 @@ export class TarotTable {
       return;
     }
     if (step === 'cut') {
-      // 切牌：把刚弹出的牌放回，进入「向下拖开 → 阈值 → 真实切牌」
-      this.beginCutGesture(card, e);
+      // 切牌由 cutLayer 的分摞热区接管；这里是热区外的兜底：安静放回
+      this.deck.returnCard(card, this.deck.cardRotation);
       return;
     }
     if (step === 'shuffle') {
@@ -366,8 +399,8 @@ export class TarotTable {
       this.deck.returnCard(card, this.deck.cardRotation);
       return;
     }
-    // 抽满 3 张后禁止再抽（牌堆总数不再减少）
-    if (this.drawIdx >= 3) {
+    // 抽满 3 张后禁止再抽：按“已离堆”的牌数判断（落桌才算数的旧逻辑会漏掉空中的牌）
+    if (this.freeCards.length >= 3) {
       this.deck.returnCard(card, this.deck.cardRotation);
       return;
     }
@@ -385,77 +418,225 @@ export class TarotTable {
     useTarotStore.getState().pushEvent('pull', `${card.def.nameZh ?? card.def.name} 离堆`);
   }
 
-  // ── 切牌：拖开二分（真实 cutTwo 重排 + 顺时针 90°）──
+  // ── 切牌：真实分摞（二分一刀 / 三分两刀），三分再逐摞点选叠序 ──
 
-  private beginCutGesture(card: TarotCard, e: FederatedPointerEvent): void {
-    this.interactionLock = true; // 切牌开始即锁，防止转向/切牌期间误拔牌
-    card.flip(false, true);
-    this.deck.returnCard(card, this.deck.cardRotation); // 切牌不是抽牌：放回原处
+  /** 进入切牌：整副牌先是一摞，等待用户拖开。 */
+  private enterCutStage(): void {
+    this.cutSegments = [this.deck.size];
+    this.cutPick = [];
+    this.cutTarget = -1;
+    this.interactionLock = false;
+    this.layoutCutPiles();
+  }
+
+  /** 二分一刀 / 三分两刀。 */
+  private get cutsNeeded(): number {
+    return useTarotStore.getState().cutMode === 'three' ? 2 : 1;
+  }
+
+  private get pileGap(): number {
+    return Math.max(this.cardW * 1.18, 104);
+  }
+
+  /** 按 cutSegments 把整副牌摆成多摞；liftIndex/liftDy 让被拖的那摞跟着手走。 */
+  private layoutCutPiles(liftIndex = -1, liftDy = 0): void {
+    const segs = this.cutSegments;
+    const n = segs.length;
+    const gap = this.pileGap;
+    let index = 0;
+    for (let p = 0; p < n; p += 1) {
+      const count = segs[p];
+      const x = (p - (n - 1) / 2) * gap;
+      const lifted = p === liftIndex ? liftDy : 0;
+      const picked = this.cutPick.includes(p) ? -12 : 0;
+      for (let j = 0; j < count; j += 1) {
+        const off = j - (count - 1) / 2;
+        this.deck.placeCardAt(index, x + off * 0.4, off * 1.2 + lifted + picked, p * 100 + j);
+        index += 1;
+      }
+    }
+    this.refreshCutHits();
+  }
+
+  /** 每摞一个热区：切牌阶段用来“按住某一摞拖开 / 点选叠序”。 */
+  private refreshCutHits(): void {
+    for (const g of this.cutHits) {
+      this.cutLayer.removeChild(g);
+      g.destroy();
+    }
+    this.cutHits = [];
+    const segs = this.cutSegments;
+    if (segs.length === 0) return;
+    const gap = this.pileGap;
+    const baseY = this.deckSlot.y;
+    for (let p = 0; p < segs.length; p += 1) {
+      const count = segs[p];
+      const x = this.deckSlot.x + (p - (segs.length - 1) / 2) * gap;
+      const top = baseY - this.cardH / 2 - 16;
+      const bottom = baseY + (count - 1) * 1.2 + this.cardH / 2 + 16;
+      const g = new Graphics();
+      g.roundRect(x - this.cardW / 2 - 8, top, this.cardW + 16, bottom - top, 12);
+      g.fill({ color: 0x000000, alpha: 0.001 });
+      g.eventMode = 'static';
+      g.cursor = this.cutPick.length >= segs.length - 1 ? 'pointer' : 'grab';
+      const pi = p;
+      g.on('pointerdown', (e: FederatedPointerEvent) => this.onPilePointerDown(pi, e));
+      this.cutLayer.addChild(g);
+      this.cutHits.push(g);
+    }
+  }
+
+  private clearCutHits(): void {
+    for (const g of this.cutHits) {
+      this.cutLayer.removeChild(g);
+      g.destroy();
+    }
+    this.cutHits = [];
+  }
+
+  private onPilePointerDown(pile: number, e: FederatedPointerEvent): void {
+    if (useTarotStore.getState().ritualStep !== 'cut') return;
+    // 已经切够刀数：点选决定叠放顺序（先点的那摞压在上面）
+    if (this.cutSegments.length - 1 >= this.cutsNeeded) {
+      this.choosePile(pile);
+      return;
+    }
+    this.beginCutGesture(pile, e);
+  }
+
+  private beginCutGesture(pile: number, e: FederatedPointerEvent): void {
+    this.interactionLock = true;
     this.cutActive = true;
-    this.cutStartY = e.clientY;
+    this.cutTarget = pile;
+    this.cutPointerId = (e.nativeEvent as PointerEvent).pointerId ?? e.pointerId;
+    this.cutStartY = e.global.y;
     this.cutDrag = 0;
     window.addEventListener('pointermove', this.onCutMove);
     window.addEventListener('pointerup', this.onCutUp);
-    window.addEventListener('pointercancel', this.onCutUp);
+    window.addEventListener('pointercancel', this.onCutCancel);
   }
 
   private onCutMove = (e: PointerEvent): void => {
-    if (!this.cutActive) return;
-    const dy = e.clientY - this.cutStartY;
-    this.cutDrag = Math.max(0, dy);
-    // 拖拽时牌堆跟着手下移（不超过阈值），作为“正在切开”的反馈
-    this.deck.y = this.deckSlot.y + Math.min(this.cutDrag * 0.62, this.cardH * 0.3);
+    if (!this.cutActive || e.pointerId !== this.cutPointerId) return;
+    this.cutDrag = Math.max(0, e.clientY - this.cutStartY);
+    this.layoutCutPiles(this.cutTarget, Math.min(this.cutDrag * 0.62, this.cardH * 0.3));
   };
 
-  private onCutUp = (): void => {
-    if (!this.cutActive) return;
-    this.cutActive = false;
+  private releaseCutListeners(): void {
     window.removeEventListener('pointermove', this.onCutMove);
     window.removeEventListener('pointerup', this.onCutUp);
-    window.removeEventListener('pointercancel', this.onCutUp);
-    this.deck.y = this.deckSlot.y;
+    window.removeEventListener('pointercancel', this.onCutCancel);
+  }
+
+  /** 系统取消手势：不算切成功，把牌摆回去。 */
+  private onCutCancel = (): void => {
+    if (!this.cutActive) return;
+    this.cutActive = false;
+    this.releaseCutListeners();
+    this.cutDrag = 0;
+    this.interactionLock = false;
+    this.layoutCutPiles();
+    useTarotStore.getState().pushEvent('return', '切牌被打断，已还回');
+  };
+
+  private onCutUp = (e: PointerEvent): void => {
+    if (!this.cutActive || e.pointerId !== this.cutPointerId) return;
+    this.cutActive = false;
+    this.releaseCutListeners();
     const store = useTarotStore.getState();
-    if (this.cutDrag < Math.max(50, this.cardH * 0.22)) {
-      this.interactionLock = false; // 未够深放弃：解锁，允许重新切
+    const target = this.cutTarget;
+    const count = this.cutSegments[target] ?? 0;
+
+    if (count < 2 || this.cutDrag < Math.max(50, this.cardH * 0.22)) {
+      this.cutDrag = 0;
+      this.interactionLock = false;
+      this.layoutCutPiles();
       store.pushEvent('return', '切牌未够深，已还回');
       return;
     }
-    // 按拖深真实切分：cutTwo 把顶部 topCount 移到底部
-    const mode = useTarotStore.getState().cutMode;
-    const n = this.pile.length;
-    const frac = Math.max(0.1, Math.min(0.9, this.cutDrag / 150));
-    // 三分：第一刀 ~1/3，第二刀对剩余再切约一半，实为三份
-    const needSecond = mode === 'three' && this.cutTimes === 0;
-    const topCount = needSecond
-      ? Math.max(1, Math.min(n - 1, Math.round(n * 0.34)))
-      : Math.max(1, Math.min(n - 1, Math.round(n * frac)));
-    const r = cutTwo(this.pile, topCount);
-    this.pile = r.pile;
-    this.rebuildDeckFromPile();
-    this.cutTimes++;
 
-    if (needSecond) {
-      // 三分第一刀：解锁，等用户拖第二刀
-      this.interactionLock = false;
-      store.pushEvent('settle', `三分 · 第 ${this.cutTimes} 份已切（再拖一次切第二刀）`);
+    // 真实切开：这一摞按拖深分成两摞（上摞 = 手拖走的那部分）
+    const frac = Math.max(0.12, Math.min(0.88, this.cutDrag / (this.cardH * 0.9)));
+    const top = Math.max(1, Math.min(count - 1, Math.round(count * frac)));
+    this.cutSegments.splice(target, 1, top, count - top);
+    this.cutDrag = 0;
+    this.interactionLock = false;
+
+    if (this.cutSegments.length - 1 < this.cutsNeeded) {
+      this.layoutCutPiles();
+      store.pushEvent('settle', `已切 ${this.cutSegments.length - 1} 刀 · 再拖一刀切成三摞`);
       return;
     }
 
-    // 切好了，进入「转向」：按住牌堆左右拖动，让每张牌绕自己中心转，
-    // 松手后吸附到 ±90°（替自己顺时针 / 替他人逆时针）。
+    if (this.cutMode === 'three') {
+      this.layoutCutPiles();
+      store.pushEvent('settle', '三摞已分开 · 逐摞点选，先点的那摞压在最上面');
+      return;
+    }
+
+    // 二分：切下来的上半摞压回下面（即“一刀两断”后重新叠成一摞）
+    this.assemblePiles([1, 0]);
+  };
+
+  private get cutMode(): 'two' | 'three' {
+    return useTarotStore.getState().cutMode;
+  }
+
+  /** 逐摞点选叠序：先点＝最上面。 */
+  private choosePile(pile: number): void {
+    if (this.cutPick.includes(pile)) return;
+    this.cutPick.push(pile);
+    this.layoutCutPiles();
+    if (this.cutPick.length < this.cutSegments.length) {
+      useTarotStore
+        .getState()
+        .pushEvent('settle', `已选 ${this.cutPick.length}/${this.cutSegments.length} 摞 · 再点一摞决定先后`);
+      return;
+    }
+    this.assemblePiles([...this.cutPick]);
+  }
+
+  /** 按叠序把多摞并回一摞（order 从上到下），然后进入转向。 */
+  private assemblePiles(order: number[]): void {
+    const segs = this.cutSegments;
+    const ranges: { start: number; count: number }[] = [];
+    let acc = 0;
+    for (let i = 0; i < segs.length; i += 1) {
+      ranges.push({ start: acc, count: segs[i] });
+      acc += segs[i];
+    }
+    // pile 的存储顺序是「从底到顶」，而点选顺序是「从上到下」，所以要倒着拼
+    const next: CardDef[] = [];
+    for (let i = order.length - 1; i >= 0; i -= 1) {
+      const r = ranges[order[i]];
+      for (let j = 0; j < r.count; j += 1) next.push(this.pile[r.start + j]);
+    }
+    this.pile = next;
+    this.cutSegments = [this.pile.length];
+    this.cutPick = [];
+    this.clearCutHits();
+    this.rebuildDeckFromPile();
+    this.enterTurnStage();
+  }
+
+  private enterTurnStage(): void {
     this.awaitingTurn = true;
     this.turnStartRot = this.deck.cardRotation;
+    this.interactionLock = false;
+    const store = useTarotStore.getState();
     store.setRitualStep('turn');
     store.pushEvent('settle', '已切好 · 按住牌堆左右拖动，把牌转向');
-  };
+  }
 
   // ── 切牌后：拖动牌堆转向（每张牌绕自己中心转，松手吸附 ±90°）──
 
   private beginTurnDrag(card: TarotCard, e: FederatedPointerEvent): void {
+    if (this.turnDragging) return;
     // 转向不是抽牌：把拔出的牌放回牌堆，并保持当前角度不变
     this.deck.returnCard(card, this.deck.cardRotation);
     this.turnAnim = null; // 拖动优先于吸附动画
     this.turnDragging = true;
+    this.turnPointerId = (e.nativeEvent as PointerEvent).pointerId ?? e.pointerId;
     this.turnStartX = e.clientX;
     this.turnStartRot = this.deck.cardRotation;
     window.addEventListener('pointermove', this.onTurnDragMove);
@@ -464,7 +645,7 @@ export class TarotTable {
   }
 
   private onTurnDragMove = (e: PointerEvent): void => {
-    if (!this.turnDragging) return;
+    if (!this.turnDragging || e.pointerId !== this.turnPointerId) return;
     const dx = e.clientX - this.turnStartX;
     // 限幅 ±100°，避免手感一抖转出太多
     const rot = Math.max(-1.75, Math.min(1.75, this.turnStartRot + dx * 0.008));
@@ -472,8 +653,9 @@ export class TarotTable {
     this.deck.setCardRotation(rot, true);
   };
 
-  private onTurnDragEnd = (): void => {
+  private onTurnDragEnd = (e: PointerEvent): void => {
     if (!this.turnDragging) return;
+    if (e.type !== 'pointercancel' && e.pointerId !== this.turnPointerId) return;
     this.turnDragging = false;
     window.removeEventListener('pointermove', this.onTurnDragMove);
     window.removeEventListener('pointerup', this.onTurnDragEnd);
@@ -526,12 +708,27 @@ export class TarotTable {
     useTarotStore.getState().setDeckCount(this.deck.count);
   }
 
-  /** 抽牌第 idx 张的目标位（默认三张：过去/现在/未来 横向一排）。 */
-  private drawSlot(idx: number): { x: number; y: number } {
-    return { x: this.revealSlot.x + (idx - 1) * this.cardW * 1.5, y: this.revealSlot.y };
+
+  /** 摆牌：把位置收回桌面内，别让牌半个身子悬在屏幕外 */
+  private clampToTable(x: number, y: number): { x: number; y: number } {
+    const padX = this.cardW * 0.5 + 24;
+    const top = 132;
+    const bottom = this.vh - this.cardH * 0.5 - 84;
+    // 窗口极矮时 top/bottom 会反转：取上下界，宁可稍微压住 HUD 也别让牌飞出可视区
+    const lo = Math.min(top, bottom);
+    const hi = Math.max(top, bottom);
+    return {
+      x: Math.max(padX, Math.min(this.vw - padX, x)),
+      y: Math.max(lo, Math.min(hi, y)),
+    };
   }
 
   private decideSettle(card: TarotCard): { mode: SettleMode; x: number; y: number } {
+    // 已经落桌的牌：随手挪，落在哪就是哪（不参与抽牌计数）
+    if (this.placed.has(card)) {
+      const t = this.clampToTable(card.posX, card.posY);
+      return { mode: 'slot', x: t.x, y: t.y };
+    }
     // 点击（几乎没移动）不算拖拽：牌安静地回到牌堆，避免误触飞出
     if (card.dragDistance < 18) {
       return { mode: 'deck', x: this.deckSlot.x, y: this.deckSlot.y };
@@ -548,8 +745,9 @@ export class TarotTable {
     const farEnough = d > Math.max(150, this.vw * 0.2) || speed > 950;
     if (farEnough) {
       if (step === 'draw' && this.drawIdx < 3) {
-        const s = this.drawSlot(this.drawIdx);
-        return { mode: 'slot', x: s.x, y: s.y };
+        // 自由摆牌：落在松手的地方，不再强行排成一行
+        const t = this.clampToTable(card.posX, card.posY);
+        return { mode: 'slot', x: t.x, y: t.y };
       }
       return { mode: 'slot', x: this.revealSlot.x, y: this.revealSlot.y };
     }
@@ -560,6 +758,9 @@ export class TarotTable {
     const store = useTarotStore.getState();
     const label = card.def.nameZh ?? card.def.name;
     if (mode === 'slot') {
+      // 已落桌的牌只是被挪了位置：朝向不变、不重复记账
+      if (this.placed.has(card)) return;
+      this.placed.add(card);
       card.revealed = true;
       card.setReversed(isReversed());
       card.flip(true);
@@ -597,6 +798,11 @@ export class TarotTable {
   }
 
   private syncCardState(card: TarotCard, state: TarotCard['state']): void {
+    // 挪动已落桌的牌时，把这张牌抬到最上层
+    if (state === 'dragging' && this.placed.has(card)) {
+      this.zSeq += 1;
+      card.setZBase(10 + (this.zSeq % 40));
+    }
     useTarotStore.getState().syncCardMeta({
       id: card.def.id,
       name: card.def.name,
@@ -676,6 +882,9 @@ export class TarotTable {
 
     // 牌堆与揭示位（不再重复 scale，避免与呼吸动画冲突）
     this.deck.position.set(this.deckSlot.x, this.deckSlot.y);
+    if (this.cutSegments.length > 1 && useTarotStore.getState().ritualStep === 'cut') {
+      this.layoutCutPiles();
+    }
   }
 
   private update(dt: number): void {
@@ -721,7 +930,8 @@ export class TarotTable {
       const k = 1 - Math.pow(1 - t, 3); // ease-out cubic
       const rot = this.turnAnim.from + (this.turnAnim.to - this.turnAnim.from) * k;
       if (t >= 1) {
-        this.deck.setCardRotation(this.turnAnim.to, false);
+        // 牌堆里的牌没有逐帧 update，必须用 instant 才能真正落在 ±90°
+        this.deck.setCardRotation(this.turnAnim.to, true);
         this.finishTurn();
       } else {
         this.deck.setCardRotation(rot, true);

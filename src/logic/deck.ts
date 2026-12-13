@@ -100,8 +100,12 @@ export interface QuestionVerdict {
   reason?: 'empty' | 'yes-no' | 'taboo' | 'ok';
 }
 
-const YES_NO = /(是否|会不会|能不能|要不要|该不该|好不好|yes|no|能不能成功)/i;
-const TABOO = /(死亡|去世|寿命|彩票|赌博|开奖|号码|官司|判决|怀孕|胎儿)/i;
+// 是非题：这类问题问“会不会/能不能”，塔罗只能答“如何发展”，须引导改写
+const YES_NO =
+  /(是否|是不是|会不会|能不能|可不可以|要不要|该不该|好不好|有没有|能否|会吗|能吗|是吗)/i;
+// 禁忌：生死、疾病、赌博、法律判决、未出生、他人隐私（规则 4）
+const TABOO =
+  /(死亡|去世|死期|寿命|还能活|癌症|绝症|重病|手术|抑郁|自杀|彩票|赌博|开奖|号码|官司|判决|赢不赢|出轨|怀孕|胎儿|身份证|密码)/i;
 
 export function validateQuestion(raw: string): QuestionVerdict {
   const q = raw.trim();

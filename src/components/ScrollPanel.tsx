@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import styles from './ScrollPanel.module.css';
 import { useTarotStore } from '../store/tarotStore';
-import { validateQuestion } from '../logic/deck';
+import { isWithinCooldown, validateQuestion } from '../logic/deck';
+
+/** 同一问题短期不重问（规则 4）：十分钟内重复提问只提示、不再抽牌。 */
+const COOLDOWN_MS = 10 * 60 * 1000;
+const lastAsked: Record<string, number> = {};
 
 const VERDICT_TEXT: Record<string, string> = {
   empty: '写下你要问的事——不必完美，先落在纸上。',
   'yes-no': '试着把「是不是」换成「会如何发展」，问题会更透亮。',
   taboo: '生死、输赢与司法之事，塔罗不涉——请换一个更贴近心意的问题。',
+  cooldown: '同一件事，先让它沉淀——过一会儿再问，牌义才听得清。',
 };
 
 const WHO = [
@@ -30,6 +35,14 @@ export function ScrollPanel(): JSX.Element | null {
   const [verdict, setVerdict] = useState<string | null>(null);
   const [sealing, setSealing] = useState(false);
   const didAutoOpen = useRef(false);
+  const sealTimer = useRef<number | null>(null);
+
+  useEffect(
+    () => () => {
+      if (sealTimer.current) window.clearTimeout(sealTimer.current);
+    },
+    [],
+  );
 
   // 首次进入：稍候自动展开卷轴（先等桌面淡入完成，再展示完整的展开动画）
   useEffect(() => {
@@ -50,25 +63,33 @@ export function ScrollPanel(): JSX.Element | null {
   }, [question]);
 
   const submit = useCallback(() => {
+    if (sealing) return; // 防重入：印章落下期间忽略连点
     const v = validateQuestion(value);
     if (!v.ok) {
       setVerdict(VERDICT_TEXT[v.reason ?? 'empty']);
       return;
     }
+    const key = value.trim();
+    if (isWithinCooldown(key, lastAsked, COOLDOWN_MS)) {
+      setVerdict(VERDICT_TEXT.cooldown);
+      return;
+    }
+    lastAsked[key] = Date.now();
     setVerdict(null);
     // 落印的一瞬：印章压下 → 收卷
     setSealing(true);
-    setQuestion(value.trim());
-    window.setTimeout(() => {
+    setQuestion(key);
+    if (sealTimer.current) window.clearTimeout(sealTimer.current);
+    sealTimer.current = window.setTimeout(() => {
       setValue('');
       setOpen(false);
       setSealing(false);
       // 落印即开启新的一局：牌堆先彻底归位（重新洗牌、切牌次数清零），再进仪式
       const store = useTarotStore.getState();
-      store.resetDeck();
+      store.resetDeck(true);
       store.setRitualStep('shuffle');
     }, 420);
-  }, [value, setQuestion]);
+  }, [value, setQuestion, sealing]);
 
   // 仪式进行中（洗牌 / 切牌 / 抽牌）：卷轴完全收起，避免浮签与仪式头部重叠
   if (ritualStep != null) return null;

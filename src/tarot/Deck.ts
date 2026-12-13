@@ -68,6 +68,20 @@ export class Deck extends Container {
     this.refreshTopInteractive();
   }
 
+  /** 牌堆张数（供切牌分摞计算）。 */
+  get size(): number {
+    return this.cards.length;
+  }
+
+  /** 直接摆放第 i 张牌（切牌阶段的分摞坐标由场景决定）。 */
+  placeCardAt(i: number, x: number, y: number, z: number, rotation = 0): void {
+    const card = this.cards[i];
+    if (!card) return;
+    card.zIndex = z;
+    card.eventMode = 'none';
+    card.place(x, y, rotation);
+  }
+
   setDisplaySize(w: number, h: number): void {
     this.cardW = w;
     this.cardH = h;
