@@ -68,6 +68,8 @@ export class TarotTable {
 
   private vw = 0;
   private vh = 0;
+  private refW = 0;
+  private refH = 0;
   private cardW = 140;
   private cardH = 240;
 
@@ -436,7 +438,25 @@ export class TarotTable {
   }
 
   private get pileGap(): number {
-    return Math.max(this.cardW * 1.18, 104);
+    // 三摞要整整齐齐落在屏内：留 12px 边距，不贴边、不切角。
+    const fit = (this.vw - this.cardW - 24) / 2;
+    return Math.max(this.cardW * 0.86, Math.min(this.cardW * 1.18, fit));
+  }
+
+  /** 牌堆落影：一摞是一团，分成多摞时改成一条横贯的浅影。 */
+  private layoutDeckShadow(): void {
+    const refW = this.refW || this.cardW;
+    const refH = this.refH || this.cardH;
+    const pileCount = Math.max(1, this.cutSegments.length);
+    const span = this.cardW + (pileCount - 1) * this.pileGap;
+    const shW = this.isLandscape ? refW * 1.7 : span * (pileCount > 1 ? 1.24 : 2.6);
+    const shH = this.isLandscape ? refH * 0.52 : this.cardH * (pileCount > 1 ? 0.5 : 1.0);
+    this.deckShadow.alpha = pileCount > 1 ? 0.32 : 0.5;
+    this.deckShadow.position.set(
+      this.deckSlot.x,
+      this.deckSlot.y + (this.isLandscape ? refH * 0.1 : this.cardH * (pileCount > 1 ? 0.42 : 0.55)),
+    );
+    this.deckShadow.scale.set(shW / 512, shH / 512);
   }
 
   /** 按 cutSegments 把整副牌摆成多摞；liftIndex/liftDy 让被拖的那摞跟着手走。 */
@@ -449,14 +469,17 @@ export class TarotTable {
       const count = segs[p];
       const x = (p - (n - 1) / 2) * gap;
       const lifted = p === liftIndex ? liftDy : 0;
-      const picked = this.cutPick.includes(p) ? -12 : 0;
+      const picked = this.cutPick.includes(p) ? -10 : 0;
+      // 分摞后同摞的牌完全重合：只留最上面那张可见，一摞就是一张干净的牌。
       for (let j = 0; j < count; j += 1) {
-        const off = j - (count - 1) / 2;
-        this.deck.placeCardAt(index, x + off * 0.4, off * 1.2 + lifted + picked, p * 100 + j);
+        this.deck.placeCardAt(index, x, lifted + picked, p * 100 + j);
+        this.deck.setCardVisible(index, j === count - 1);
+        this.deck.setCardShadow(index, false);
         index += 1;
       }
     }
     this.refreshCutHits();
+    this.layoutDeckShadow();
   }
 
   /** 每摞一个热区：切牌阶段用来“按住某一摞拖开 / 点选叠序”。 */
@@ -471,10 +494,9 @@ export class TarotTable {
     const gap = this.pileGap;
     const baseY = this.deckSlot.y;
     for (let p = 0; p < segs.length; p += 1) {
-      const count = segs[p];
       const x = this.deckSlot.x + (p - (segs.length - 1) / 2) * gap;
       const top = baseY - this.cardH / 2 - 16;
-      const bottom = baseY + (count - 1) * 1.2 + this.cardH / 2 + 16;
+      const bottom = baseY + this.cardH / 2 + 16;
       const g = new Graphics();
       g.roundRect(x - this.cardW / 2 - 8, top, this.cardW + 16, bottom - top, 12);
       g.fill({ color: 0x000000, alpha: 0.001 });
@@ -840,6 +862,8 @@ export class TarotTable {
       ? clamp(this.vh * 0.22, 118, 200)
       : clamp(Math.min(w, h * 0.68) * 0.28, 104, 150);
     const refH = refW * (12 / 7);
+    this.refW = refW;
+    this.refH = refH;
     const PAD = 16;
     const turnFrac = (12 / 7) / 2; // cardH/2 相对 cardW 的系数（牌堆转 90° 后的半宽）
     const fitMax = Math.max(
@@ -876,14 +900,9 @@ export class TarotTable {
     const candleScale = (this.isLandscape ? refH * 3.4 : Math.min(refH * 3.4, this.vh * 1.15)) / 512;
     this.candle.position.set(this.deckSlot.x, this.deckSlot.y + (this.isLandscape ? refH * 0.6 : this.cardH * 1.1));
     this.candle.scale.set(candleScale);
-    // 牌堆落影：横屏按参照尺寸，竖屏按牌的实际尺寸，避免在手机上摊成一大块
-    const shW = this.isLandscape ? refW * 1.7 : this.cardW * 2.6;
-    const shH = this.isLandscape ? refH * 0.52 : this.cardH * 1.0;
-    this.deckShadow.position.set(
-      this.deckSlot.x,
-      this.deckSlot.y + (this.isLandscape ? refH * 0.1 : this.cardH * 0.55),
-    );
-    this.deckShadow.scale.set(shW / 512, shH / 512);
+    // 牌堆落影：横屏按参照尺寸，竖屏按牌的实际尺寸；
+    // 已分成多摞时改成一条横贯的浅影，避免三坨黑影各占一块。
+    this.layoutDeckShadow();
     this.ringBaseScale = ((this.isLandscape ? refW * 2.4 : this.cardW * 3.2)) / 512;
     this.deckRing.position.set(this.deckSlot.x, this.deckSlot.y);
     this.deckRing.scale.set(this.ringBaseScale);
