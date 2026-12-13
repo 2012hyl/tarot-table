@@ -6,6 +6,7 @@ import {
   isWithinCooldown,
   QUESTION_MAX_LEN,
   QUESTION_MIN_CJK,
+  rewriteConcrete,
   rewriteYesNo,
   validateQuestion,
 } from '../logic/deck';
@@ -21,6 +22,7 @@ const VERDICT_TEXT: Record<string, string> = {
   meaningless: '这不像一个问题——写下你真正想弄明白的那件事。',
   'too-long': '问题太长了，留一句最想知道的就好。',
   'yes-no': '试着把「是不是」换成「会如何发展」，问题会更透亮。',
+  concrete: '「去哪」「几点」「买哪个」牌给不出答案——换成「这件事我该看重什么」，它才说得上话。',
   taboo: '生死、输赢与司法之事，塔罗不涉——请换一个更贴近心意的问题。',
   cooldown: '同一件事，先让它沉淀——过一会儿再问，牌义才听得清。',
 };
@@ -87,7 +89,7 @@ export function ScrollPanel(): JSX.Element | null {
       setTips([]);
       return;
     }
-    const local = rewriteYesNo(text);
+    const local = rewriteYesNo(text) ?? rewriteConcrete(text);
     setTips(local ? [local] : []);
   }, [value, open]);
 
@@ -98,7 +100,7 @@ export function ScrollPanel(): JSX.Element | null {
       setVerdict(VERDICT_TEXT[v.reason ?? 'empty']);
       // 问法有问题：先给本地改写，再让后端补一条更像人会问的
       const key = value.trim();
-      const local = rewriteYesNo(key);
+      const local = rewriteYesNo(key) ?? rewriteConcrete(key);
       setTips(local ? [local] : []);
       if (key.length >= 4 && !tipsCache.current.has(key)) {
         void requestSuggestions(key).then((remote) => {
@@ -163,7 +165,8 @@ export function ScrollPanel(): JSX.Element | null {
 
   // 边写边提示：不必等落印才知道这句话能不能用（移动端尤其重要）
   const liveVerdict = value.trim() ? validateQuestion(value) : null;
-  const liveMsg = liveVerdict && !liveVerdict.ok ? (VERDICT_TEXT[liveVerdict.reason ?? 'empty'] ?? null) : null;
+  const liveMsg =
+    liveVerdict && !liveVerdict.ok ? (VERDICT_TEXT[liveVerdict.reason ?? 'empty'] ?? null) : null;
   const shownVerdict = verdict ?? liveMsg;
 
   return (
