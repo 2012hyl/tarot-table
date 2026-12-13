@@ -872,11 +872,19 @@ export class TarotTable {
     }
 
     // 氛围层跟随：用“参照尺寸”（refW/refH）计算 → 烛光/金环/阴影保持不变，背景不随牌变小
-    this.candle.position.set(this.deckSlot.x, this.deckSlot.y + refH * 0.6);
-    this.candle.scale.set((refH * 3.4) / 512);
-    this.deckShadow.position.set(this.deckSlot.x, this.deckSlot.y + refH * 0.1);
-    this.deckShadow.scale.set(Math.max((refW * 1.7) / 512, (refH * 0.52) / 512));
-    this.ringBaseScale = (refW * 2.4) / 512;
+    // 烛光氛围：竖屏收一档，避免整片糊在牌后面
+    const candleScale = (this.isLandscape ? refH * 3.4 : Math.min(refH * 3.4, this.vh * 1.15)) / 512;
+    this.candle.position.set(this.deckSlot.x, this.deckSlot.y + (this.isLandscape ? refH * 0.6 : this.cardH * 1.1));
+    this.candle.scale.set(candleScale);
+    // 牌堆落影：横屏按参照尺寸，竖屏按牌的实际尺寸，避免在手机上摊成一大块
+    const shW = this.isLandscape ? refW * 1.7 : this.cardW * 2.6;
+    const shH = this.isLandscape ? refH * 0.52 : this.cardH * 1.0;
+    this.deckShadow.position.set(
+      this.deckSlot.x,
+      this.deckSlot.y + (this.isLandscape ? refH * 0.1 : this.cardH * 0.55),
+    );
+    this.deckShadow.scale.set(shW / 512, shH / 512);
+    this.ringBaseScale = ((this.isLandscape ? refW * 2.4 : this.cardW * 3.2)) / 512;
     this.deckRing.position.set(this.deckSlot.x, this.deckSlot.y);
     this.deckRing.scale.set(this.ringBaseScale);
     this.moonlight.position.set(w / 2, 0);
@@ -884,8 +892,10 @@ export class TarotTable {
     this.moonlight.height = h * 0.6;
     this.noise.width = w;
     this.noise.height = h;
+    // 暗角按屏幕形状铺，不再用正方形撑满（竖屏会露出一块梯形亮斑）
     this.vignette.position.set(w / 2, h / 2);
-    this.vignette.scale.set((Math.max(w, h) / 512) * 1.5);
+    this.vignette.width = w * 1.5;
+    this.vignette.height = h * 1.4;
 
     // 牌堆与揭示位（不再重复 scale，避免与呼吸动画冲突）
     this.deck.position.set(this.deckSlot.x, this.deckSlot.y);
@@ -911,8 +921,10 @@ export class TarotTable {
 
     // 烛火微扰 + 悬停回应（PC 悬停牌堆时烛光渐亮）
     this.candleBoost = lerp(this.candleBoost, this.deckHovered ? 1 : 0, 0.08);
+    // 竖屏烛光压暗一些，避免在牌后摊成一大片
+    const baseGlow = this.isLandscape ? 0.42 : 0.26;
     this.candle.alpha =
-      0.42 + Math.sin(now / 900) * 0.02 + Math.sin(now / 311) * 0.015 + this.candleBoost * 0.1;
+      baseGlow + Math.sin(now / 900) * 0.02 + Math.sin(now / 311) * 0.015 + this.candleBoost * 0.1;
 
     // 新手光引：首次交互前，金环呼吸 + 顶牌轻轻抬起（演示「可以拿起」）
     const showDemo = !hideTableDeck && !this.hasInteracted && !this.deckHovered && this.deck.count > 0;
