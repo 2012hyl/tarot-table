@@ -1,10 +1,11 @@
 # 深夜塔罗 · 桌面（Night Tarot Table）
 
-M0/M1 第一批前端工程地基：可运行的「数字塔罗牌桌面」垂直切片。
+一张会亮起来的塔罗桌：点烛 → 提问 → 洗牌 → 切牌 → 转向 → 抽三张 → 解读。
+PixiJS 负责牌与桌面，React 负责界面，Cloudflare Pages Functions 负责出解读。
 
 ## 技术栈
 
-React 18 · TypeScript · Vite · Zustand · PixiJS v8
+React 18 · TypeScript · Vite · Zustand · PixiJS v8 · Cloudflare Pages Functions
 
 ## 运行
 
@@ -16,25 +17,45 @@ npm run preview    # 预览构建产物
 npm run typecheck  # 仅类型检查
 ```
 
-移动端实测：用手机浏览器打开电脑局域网 IP 的 5173 端口（同一 Wi-Fi）。
+- **切牌手感实验**：`npm run dev` 后打开 `/cut-demo.html`。这是一个独立页面，
+  用真实弹簧物理复刻「拿一摞、放下、再拿一摞」的三叠法，不依赖主流程，改手感时先在这里试。
+- 移动端实测：手机浏览器打开电脑局域网 IP 的 5173 端口（同一 Wi-Fi）。
 
-## 本批已实现
+## 现在的完整流程
 
-- Vite + React + TS 工程骨架；Zustand 状态桥；PixiJS v8 场景
-- TarotTable：丝绒桌面（烛光 / 月银边缘光 / 暗角 / 纸张噪点，全部预烘焙纹理）
-- 程序化牌背 + 程序化牌面占位（四花色纹章），无外部素材
-- 4 张演示牌堆：按住最上层 → 拖起 → 松手
-  - 拖得远/快 → 滑向揭示位 → 自动翻面（揭示）
-  - 拖得近/慢 → 弹簧回堆
-- TarotCard 物理：跟手 → 惯性 → 弹簧落定；拖拽倾角；悬停抬升；翻牌动画
-- 层级管理（sortableChildren + zIndex）
-- 移动端响应式（竖屏优先，DPR ≤ 2，safe-area）
-- 单向同步：Pixi 只在状态转变时写 store，React 永不进入 60fps 路径
-- 帧率埋点（自适应质量系统的数据源，本批仅上报）
-- PC/宽屏适配：竖屏（移动端）牌堆在下、揭示在上；宽屏（≥4:3）牌堆与揭示位围绕中心对称展开
-  成虚拟「桌面」，超宽屏用 min(宽/2, 高×0.85) 封顶、两侧留丝绒留白；卡片以高度为基准放大；
-  悬停牌堆烛光渐亮（光引式回应）；拖拽时抓取光标（grab → grabbing）
-- Vite watch 忽略编辑器临时文件（.tmp / .tmpdir），避免 Windows 下 chokidar EBUSY 崩溃
+1. **点烛**：进入页面后蜡烛自己燃起（无需点击），约 4 秒后落到牌桌。
+2. **提问**：羊皮纸上写问题，选「替自己 / 替他人」。问题须是「如何发展」而不建议「是不是」；
+   禁忌话题（生死、疾病、赌博、诉讼、他人隐私、过细的时间点）会被拦下。
+3. **洗牌**：在牌堆上左右快速扫动，停手即聚拢；也可「结束 · 聚成一叠」直接进入下一步。
+4. **切牌**：按住牌堆向下拖，拖多深就切多深，松手落成一摞。
+   - 二分一刀：得到两摞，点其中一摞，它就压在上面。
+   - 三分两刀：得到三摞，**逐摞点选**，先点的那摞压在最上面，凑满三下自动叠回。
+5. **转向**：按住牌堆左右拖动。松手自动吸附——替自己顺时针 90°，替他人逆时针 90°。
+6. **抽牌**：从最上面那摞拖起三张牌甩向中间，落位即翻面。三张按「过去 / 现在 / 未来」摆开。
+7. **解读**：面板列出三张牌与正文；抽完可自由挪动桌上的牌；底部有「仅供自我梳理与娱乐」的说明。
+
+## 已实现
+
+**桌面与牌**
+
+- 丝绒桌面、烛光、月银边缘光、暗角、纸张噪点，全部预烘焙纹理
+- 78 张完整塔罗（22 大阿卡纳 0–21 + 四花色各 14 张），牌面与牌背全部程序化生成，无外部素材
+- 逆位是**真的倒过来**（牌面整体旋转 180°），不是只改文字
+- TarotCard 物理：跟手 → 惯性 → 弹簧落定；拖拽倾角；悬停抬升；翻牌动画；松手速度按停留时长衰减
+- 牌序、层级、坐标全部由场景自管；摆放后可以再拖动调整
+
+**流程**
+
+- 蜡烛自燃、羊皮纸提问、洗牌、二分/三分切牌（真实 `splice` 出牌摞）、转向吸附、逐张抽牌
+- 手势用捕获指针 + pointerId 过滤，切出窗口或系统取消不会卡死
+- 同一问题 10 分钟内重问会被提示
+- 归位会清空上一局的牌、事件、解读和问题
+
+**解读**
+
+- 三张牌 + 问题交给 `/api/reading`，流式之外的普通请求，30 秒超时
+- 面板支持「重取一张」与「回看三张」，逐句揭示
+- 抽不到逆位/正位的随机是独立于转向的视觉倾向（见「已知限制」）
 
 ## 架构约定（后续批次必须遵守）
 
@@ -45,12 +66,24 @@ npm run typecheck  # 仅类型检查
 
 ## 解读后端（Cloudflare Pages Functions）
 
-`functions/api/reading.ts` → `POST /api/reading`，三张牌揭晓后由前端调用。
-
-- 密钥只存在 Pages 项目的环境变量里（`DEEPSEEK_API_KEY`，secret_text），浏览器拿不到
-- 可选变量：`DEEPSEEK_MODEL`（默认 `deepseek-chat`）、`DEEPSEEK_BASE`（默认 `https://api.deepseek.com`）
+- `GET /api/session` → 发一张 20 分钟有效的短时令牌，绑定请求来源
+- `POST /api/reading` → 必须带 `x-tarot-token`、来源必须是本站（`Origin` 校验）
 - 请求体：`{ question, cards: [{ name, orientation: '正位'|'逆位', position }], forWhom: 'self'|'other' }`
-- 返回：`{ ok: true, text }` 或 `{ ok: false, error }`
-- 本地联调没有 Functions，需要先 `npm run build`，再 `npx wrangler pages dev dist` 并把 key 放进 `.dev.vars`
+- 返回：`{ ok: true, text }` 或 `{ ok: false, error, code }`
+- 令牌无效/过期返回 **401**，来源不对返回 403，参数不对返回 400，超限返回 429
+- 限流（按 IP）：10 分钟 6 次、一天 30 次；全站一天 600 次
+- 密钥只存在 Pages 项目的环境变量里（`DEEPSEEK_API_KEY`），浏览器拿不到
+- 可选变量：`DEEPSEEK_MODEL`（默认 `deepseek-chat`）、`DEEPSEEK_BASE`、`ALLOWED_ORIGINS`
+- 本地联调没有 Functions，需要先 `npm run build`，再 `npx wrangler pages dev dist`，把 key 放进 `.dev.vars`
 
-线上：https://tarot-table-8u5.pages.dev （GitHub Pages 上的 `tarot-table` 站是纯静态镜像，没有后端）
+## 部署
+
+- 主站：Cloudflare Pages（`tarot-table` 项目，源码 GitHub `main` 分支，构建命令 `npm run build`，产物 `dist`）
+- 线上：https://tarot-table-8u5.pages.dev
+- GitHub Pages 上的 `tarot-table` 站是纯静态镜像，**没有后端**，解读会提示「这个地址没有接解读后端」
+
+## 已知限制
+
+- 首次访问没有用户手势，浏览器会拦住声音，所以开场是静音的；之后的手势里会正常发声
+- 目前只有「圣三角（过去/现在/未来）」一种牌阵
+- 逆位随机与「转向方向」尚未打通：转向只影响视觉，正逆位仍是独立随机
