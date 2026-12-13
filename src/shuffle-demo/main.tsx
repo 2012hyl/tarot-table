@@ -112,7 +112,7 @@ function AttributeVerify(): JSX.Element {
 
 const CARD_W = 92;
 const CARD_H = 158;
-const N = 24; // 演示用层数（视觉提示整副更大）
+const N = 10; // 演示用层数：够看出「一整副在洗」，又不至于散开时糊满屏幕
 
 interface Body {
   x: number;
@@ -204,7 +204,7 @@ export function ShuffleStage({
       const sprites: Sprite[] = [];
       const back = createBackTexture();
       const cx = W / 2;
-      const cy = H * 0.56;
+      const cy = H * 0.48;
 
       for (let i = 0; i < N; i++) {
         // 仅 ±1px 的微观错位（视觉上仍是一叠）
@@ -270,16 +270,16 @@ export function ShuffleStage({
           const dx = b.x - px;
           const dy = b.y - py;
           const d = Math.hypot(dx, dy);
-          if (d < 150 && d > 0.001) {
-            const fall = 1 - d / 150;
-            // 拨开力放缓：径向小一些、跟手比例低一些
-            const radial = 150 * fall;
-            b.vx += (dx / d) * radial + pvx * 0.16 * fall;
-            b.vy += (dy / d) * radial + pvy * 0.16 * fall;
+          if (d < 130 && d > 0.001) {
+            const fall = 1 - d / 130;
+            // 拨开力放缓：径向小一些、跟手比例低一些，牌不会一下散满整屏
+            const radial = 110 * fall;
+            b.vx += (dx / d) * radial + pvx * 0.09 * fall;
+            b.vy += (dy / d) * radial + pvy * 0.09 * fall;
             // 总速度上限，避免瞬爆
             const sp = Math.hypot(b.vx, b.vy);
-            if (sp > 420) {
-              const scale = 420 / sp;
+            if (sp > 300) {
+              const scale = 300 / sp;
               b.vx *= scale;
               b.vy *= scale;
             }
@@ -350,22 +350,23 @@ export function ShuffleStage({
           b.vx *= damp;
           b.vy *= damp;
 
-          // 边界软反弹
-          const m = CARD_H * 0.5;
-          if (b.x < m) {
-            b.x = m;
+          // 边界软反弹：只在堆心周围的「桌面区域」内活动，避免散满整屏显得乱
+          const limX = Math.min(W * 0.26, 240);
+          const limY = Math.min(H * 0.17, 160);
+          if (b.x < cx - limX) {
+            b.x = cx - limX;
             b.vx = Math.abs(b.vx) * 0.5;
           }
-          if (b.x > W - m) {
-            b.x = W - m;
+          if (b.x > cx + limX) {
+            b.x = cx + limX;
             b.vx = -Math.abs(b.vx) * 0.5;
           }
-          if (b.y < m + 20) {
-            b.y = m + 20;
+          if (b.y < cy - limY) {
+            b.y = cy - limY;
             b.vy = Math.abs(b.vy) * 0.5;
           }
-          if (b.y > H - m) {
-            b.y = H - m;
+          if (b.y > cy + limY) {
+            b.y = cy + limY;
             b.vy = -Math.abs(b.vy) * 0.5;
           }
 
