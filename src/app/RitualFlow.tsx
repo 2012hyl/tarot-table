@@ -6,6 +6,7 @@ const ShuffleStage = lazy(() =>
 );
 import { useTarotStore } from '../store/tarotStore';
 import { requestReading, toReadingCards } from '../api/reading';
+import { track } from '../api/beacon';
 import styles from './RitualFlow.module.css';
 import './ritual-ui.css';
 
@@ -47,16 +48,19 @@ export function RitualFlow(): JSX.Element | null {
       forWhom: readingFor,
     })
       .then((text) => {
-        if (alive) setWhisper({ status: 'ok', text });
+        if (!alive) return;
+        setWhisper({ status: 'ok', text });
+        // 埋点只记结果，不记解读内容与问题原文。
+        track('reading_ok', { step: 'reading', result: attempt > 0 ? 'retry' : 'first' });
       })
       .catch((err: unknown) => {
-        if (alive) {
-          setWhisper({
-            status: 'error',
-            text: '',
-            error: err instanceof Error ? err.message : '解读失败',
-          });
-        }
+        if (!alive) return;
+        setWhisper({
+          status: 'error',
+          text: '',
+          error: err instanceof Error ? err.message : '解读失败',
+        });
+        track('reading_fail', { step: 'reading', result: 'error' });
       });
 
     return () => {
@@ -121,7 +125,7 @@ export function RitualFlow(): JSX.Element | null {
         )}
 
         <p className={styles.disclaimer}>
-          仅供自我梳理与娱乐 · 不构成医疗、法律或投资建议 · 决定权在你
+          仅供自我梳理与娱乐 · 不构成医疗、法律或投资建议 · 问题不保存 · 决定权在你
         </p>
 
         <button className={styles.primaryBtn} onClick={() => setStep(null)}>
