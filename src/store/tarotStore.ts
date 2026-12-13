@@ -37,6 +37,9 @@ interface TarotState {
   setRitualStep(step: RitualStep | null): void;
   setReading(reading: string[]): void;
   setCutMode(mode: 'two' | 'three'): void;
+  /** 首次教程弹层（入口在 HUD 上，点开才出现）。 */
+  tutorialOpen: boolean;
+  setTutorialOpen(open: boolean): void;
   setReadingFor(forWhom: 'self' | 'other'): void;
   setReady(ready: boolean): void;
   setViewport(viewport: Viewport): void;
@@ -75,6 +78,8 @@ export const useTarotStore = create<TarotState>()((set, get) => ({
   setRitualStep: (ritualStep) => set({ ritualStep }),
   setReading: (reading) => set({ reading }),
   setCutMode: (cutMode) => set({ cutMode }),
+  tutorialOpen: false,
+  setTutorialOpen: (tutorialOpen) => set({ tutorialOpen }),
   setReadingFor: (readingFor) => set({ readingFor }),
   setReady: (ready) => set({ ready }),
   setViewport: (viewport) => set({ viewport }),

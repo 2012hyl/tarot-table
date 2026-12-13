@@ -259,3 +259,39 @@
     font-size: 10px;
   }
 }
+/* 「怎么玩」入口：和「归位」并排，克制到几乎看不见，但一直在那儿 */
+.headActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.howTo {
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  font-family: var(--font-zh);
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  color: rgba(224, 190, 138, 0.68);
+  cursor: pointer;
+  transition: color 0.18s ease;
+}
+
+.howTo:hover,
+.howTo:focus-visible {
+  color: rgba(240, 206, 154, 0.95);
+  outline: none;
+}
+
+@media (max-width: 640px) {
+  .headActions {
+    gap: 8px;
+  }
+
+  .howTo {
+    font-size: 10.5px;
+    letter-spacing: 0.1em;
+  }
+}

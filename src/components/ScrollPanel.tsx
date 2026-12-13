@@ -49,6 +49,14 @@ export function ScrollPanel(): JSX.Element | null {
   const [sealing, setSealing] = useState(false);
   const [tips, setTips] = useState<string[]>([]);
   const [improving, setImproving] = useState(false);
+  const setTutorialOpen = useTarotStore((s) => s.setTutorialOpen);
+  const [tutorialSeen, setTutorialSeen] = useState(() => {
+    try {
+      return localStorage.getItem('tarot_tutorial_seen') === '1';
+    } catch {
+      return false;
+    }
+  });
   const [hintText, setHintText] = useState('问题这样问说不定更好');
   const tipsCache = useRef<Map<string, string[]>>(new Map());
   const didAutoOpen = useRef(false);
@@ -308,6 +316,22 @@ export function ScrollPanel(): JSX.Element | null {
             </button>
             <span className={styles.sealHint}>落印 · 封卷</span>
           </div>
+
+          <button
+            type="button"
+            className={styles.howTo}
+            onClick={() => {
+              setTutorialOpen(true);
+              setTutorialSeen(true);
+              try {
+                localStorage.setItem('tarot_tutorial_seen', '1');
+              } catch {
+                /* 隐私模式下拿不到 localStorage，忽略即可 */
+              }
+            }}
+          >
+            {tutorialSeen ? '✦ 怎么玩' : '✦ 第一次来？怎么玩'}
+          </button>
         </div>
 
         <div className={`${styles.rod} ${styles.rodBottom}`}>

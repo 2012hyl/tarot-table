@@ -718,3 +718,24 @@
   cursor: default;
   text-decoration: none;
 }
+/* 羊皮纸上的教程入口：第一次来的人一眼能看到，又不抢印章的戏 */
+.howTo {
+  margin-top: 2px;
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  font-family: var(--font-zh);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: rgba(120, 78, 46, 0.72);
+  cursor: pointer;
+  transition: color 0.18s ease;
+}
+
+.howTo:hover,
+.howTo:focus-visible {
+  color: rgba(96, 52, 24, 0.95);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  outline: none;
+}

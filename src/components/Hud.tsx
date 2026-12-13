@@ -27,6 +27,7 @@ export function Hud(): JSX.Element {
   const reading = useTarotStore((s) => s.reading);
   const cutMode = useTarotStore((s) => s.cutMode);
   const setCutMode = useTarotStore((s) => s.setCutMode);
+  const setTutorialOpen = useTarotStore((s) => s.setTutorialOpen);
 
   const hand = useMemo(
     () => Object.values(cards).find((c) => c.revealed || c.state !== 'idle') ?? null,
@@ -58,9 +59,14 @@ export function Hud(): JSX.Element {
           <h1 className={styles.title}>深夜塔罗</h1>
           <p className={styles.subtitle}>THE NIGHT TABLE · 静候</p>
         </div>
-        <button type="button" className={styles.reset} onClick={() => resetDeck()}>
-          归位
-        </button>
+        <div className={styles.headActions}>
+          <button type="button" className={styles.howTo} onClick={() => setTutorialOpen(true)}>
+            ✦ 怎么玩
+          </button>
+          <button type="button" className={styles.reset} onClick={() => resetDeck()}>
+            归位
+          </button>
+        </div>
       </header>
 
       <section className={styles.hand}>
