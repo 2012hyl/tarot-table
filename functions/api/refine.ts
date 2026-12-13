@@ -1,11 +1,20 @@
 /**
  * POST /api/refine —— 把用户写下的问题，改写成塔罗答得清的问法。
  *
- * 为什么放服务端：和 reading 一样，key 不进前端；同源 + 令牌 + 限额复用的是同一套。
+ * 为什么放服务端：和 reading 一样，key 不进前端；令牌、来源校验复用的是同一套。
+ * 额度：走自己的 REFINE_LIMITS 桶，不占解读额度，但也不再是裸奔接口。
  * 输出限死：1–2 条、每条 24 字内，只要问句本身，不要解释。
  */
 
-import { type Env, corsFor, guardLight, json, preflight } from './_lib';
+import {
+  type Env,
+  corsFor,
+  guardLight,
+  json,
+  logEvent,
+  preflight,
+  REFINE_LIMITS,
+} from './_lib';
 
 interface RefineBody {
   question?: string;
@@ -48,7 +57,8 @@ export async function onRequestPost(context: {
   const pre = preflight(request, env);
   if (pre) return pre;
 
-  const gate = await guardLight(request, env);
+  // 自己的桶：改写花 token，但不能和解读抢额度。
+  const gate = await guardLight(request, env, REFINE_LIMITS);
   if (!gate.ok) return gate.response;
 
   if (!env.DEEPSEEK_API_KEY) {
@@ -93,6 +103,7 @@ export async function onRequestPost(context: {
 
     if (!res.ok) {
       const detail = (await res.text()).slice(0, 200);
+      await logEvent(env, 'refine_fail', { step: 'upstream', result: String(res.status) });
       return json({ ok: false, error: `改写服务返回 ${res.status}`, detail }, 502, cors);
     }
 
@@ -107,11 +118,15 @@ export async function onRequestPost(context: {
       .slice(0, 2);
 
     if (suggestions.length === 0) {
+      await logEvent(env, 'refine_fail', { step: 'filter', result: 'empty' });
       return json({ ok: false, error: '这次没改出来，换个写法再试。' }, 502, cors);
     }
+    await logEvent(env, 'refine_ok', { step: 'suggest', result: String(suggestions.length) });
     return json({ ok: true, suggestions }, 200, cors);
   } catch (err) {
     const detail = err instanceof Error ? err.message : 'unknown';
+    const aborted = err instanceof Error && err.name === 'AbortError';
+    await logEvent(env, 'refine_fail', { step: 'fetch', result: aborted ? 'timeout' : 'error' });
     return json({ ok: false, error: '改写超时了。', detail }, 502, cors);
   } finally {
     clearTimeout(timer);
