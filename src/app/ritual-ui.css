@@ -230,3 +230,27 @@
 .shuffleGhost .shuffleFoot button:disabled {
   opacity: 0.45;
 }
+
+/* ===== 手机竖屏：洗牌阶段的按钮与留白（避免按钮被撑成竖排大字） ===== */
+@media (max-width: 640px) {
+  .shuffleGhost .shuffleFoot {
+    bottom: calc(26px + env(safe-area-inset-bottom));
+    gap: 8px;
+    padding: 0 10px;
+    flex-wrap: nowrap !important;
+    width: auto;
+    max-width: calc(100vw - 20px);
+  }
+  .shuffleGhost .shuffleFoot button {
+    font-size: 12.5px !important;
+    padding: 8px 14px !important;
+    letter-spacing: 0.06em !important;
+    white-space: nowrap !important;
+    min-width: 0 !important;
+    width: auto !important;
+    line-height: 1.2 !important;
+  }
+  .shuffleGhost .canvasBox {
+    padding-top: 0;
+  }
+}

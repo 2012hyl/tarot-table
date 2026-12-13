@@ -203,3 +203,59 @@
     max-width: 640px;
   }
 }
+
+/* ── 竖屏手机 ── */
+@media (max-width: 640px) {
+  .hud {
+    padding: calc(12px + env(safe-area-inset-top)) 14px
+      calc(10px + env(safe-area-inset-bottom)) 14px;
+  }
+
+  .title {
+    font-size: 20px;
+    letter-spacing: 0.28em;
+  }
+
+  .subtitle {
+    font-size: 9px;
+    letter-spacing: 0.2em;
+  }
+
+  .hand {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(66px + env(safe-area-inset-top));
+    margin: 0;
+    padding: 0 14px;
+  }
+
+  .guide {
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+
+  .handState {
+    font-size: 11px;
+  }
+
+  .cutChips {
+    bottom: calc(46px + env(safe-area-inset-bottom));
+    gap: 6px;
+  }
+
+  .cutLabel {
+    display: none;
+  }
+
+  .chip {
+    font-size: 11.5px;
+    padding: 7px 11px;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+
+  .bottom {
+    font-size: 10px;
+  }
+}

@@ -162,12 +162,12 @@ export function ShuffleStage({
     let disposed = false;
     let app: Application | null = null;
 
-    // 让画布随宿主铺满（全屏洗牌）：测量容器实际尺寸再建画布
+    // 让画布随宿主铺满（全屏洗牌）：测量容器实际尺寸再建画布 → 与 CSS 尺寸 1:1，避免手机上被横向压扁
     const measure = (): { w: number; h: number } => {
       const r = host.getBoundingClientRect();
       return {
-        w: Math.max(720, Math.floor(r.width)),
-        h: Math.max(420, Math.floor(r.height)),
+        w: Math.max(320, Math.floor(r.width)),
+        h: Math.max(320, Math.floor(r.height)),
       };
     };
     let W = 900;
@@ -491,10 +491,10 @@ export function CutStage({ done }: { done?: () => void }): JSX.Element {
     let disposed = false;
     let app: Application | null = null;
 
-    // 切牌全屏：按宿主实际尺寸建画布
+    // 切牌全屏：按宿主实际尺寸建画布（与 CSS 1:1，手机竖屏不压缩）
     const measureC = (): { w: number; h: number } => {
       const r = host.getBoundingClientRect();
-      return { w: Math.max(720, Math.floor(r.width)), h: Math.max(440, Math.floor(r.height)) };
+      return { w: Math.max(320, Math.floor(r.width)), h: Math.max(320, Math.floor(r.height)) };
     };
     let W = 900;
     let H = 456;

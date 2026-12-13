@@ -1,4 +1,4 @@
-﻿import {
+import {
   Application,
   Assets,
   Container,
@@ -125,12 +125,13 @@ export class TarotTable {
   }
 
   get deckSlot(): { x: number; y: number } {
-    if (!this.isLandscape) return { x: this.vw / 2, y: this.vh * 0.78 };
+    // 竖屏把牌堆抬高一点：底部要给「切法」胶囊和状态栏让位，牌不能压住按钮
+    if (!this.isLandscape) return { x: this.vw / 2, y: this.vh * 0.62 };
     return { x: this.vw / 2 + this.tableHalf * 0.62, y: this.vh * 0.55 };
   }
 
   get revealSlot(): { x: number; y: number } {
-    if (!this.isLandscape) return { x: this.vw / 2, y: this.vh * 0.34 };
+    if (!this.isLandscape) return { x: this.vw / 2, y: this.vh * 0.32 };
     return { x: this.vw / 2 - this.tableHalf * 0.55, y: this.vh * 0.5 };
   }
 
@@ -711,9 +712,11 @@ export class TarotTable {
 
   /** 摆牌：把位置收回桌面内，别让牌半个身子悬在屏幕外 */
   private clampToTable(x: number, y: number): { x: number; y: number } {
-    const padX = this.cardW * 0.5 + 24;
-    const top = 132;
-    const bottom = this.vh - this.cardH * 0.5 - 84;
+    const padX = this.cardW * 0.5 + 20;
+    // 竖屏 HUD 更矮、底部按钮更少，留边也收一点，否则牌堆位置会被顶到画面上半部
+    const top = this.isLandscape ? 132 : 96;
+    const bottomPad = this.isLandscape ? 84 : 56;
+    const bottom = this.vh - this.cardH * 0.5 - bottomPad;
     // 窗口极矮时 top/bottom 会反转：取上下界，宁可稍微压住 HUD 也别让牌飞出可视区
     const lo = Math.min(top, bottom);
     const hi = Math.max(top, bottom);
@@ -848,9 +851,13 @@ export class TarotTable {
         (w - PAD - this.revealSlot.x) / 2, // 最右揭示牌不越出右边界
       ),
     );
-    // 牌显示尺寸 = 参照尺寸的 ~62%（明显更小），并受视口约束封顶
-    const cardCap = Math.min(fitMax, this.isLandscape ? 150 : 130);
-    this.cardW = clamp(refW * 0.62, 40, Math.max(40, cardCap));
+    // 牌显示尺寸：横屏按「三张横排 + 转向后牌堆」约束封顶；
+    // 竖屏（手机）不再按三张横排压窄——牌是画面主角，给到约 1/3 屏宽、最多 120。
+    const cardCap = this.isLandscape
+      ? Math.min(fitMax, 150)
+      : Math.min(Math.min(w * 0.34, h * 0.2), 120);
+    const baseCardW = this.isLandscape ? refW * 0.62 : Math.min(w * 0.34, h * 0.2);
+    this.cardW = clamp(baseCardW, 60, Math.max(60, cardCap));
     this.cardH = this.cardW * (12 / 7);
     this.deck.setDisplaySize(this.cardW, this.cardH);
     for (const card of this.freeCards) {

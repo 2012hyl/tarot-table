@@ -254,3 +254,29 @@
   letter-spacing: 0.06em;
   color: rgba(190, 168, 128, 0.52);
 }
+
+/* ── 竖屏手机：解读面版贴底、字号收紧 ── */
+@media (max-width: 640px) {
+  .overlay {
+    padding: calc(10px + env(safe-area-inset-top)) 14px
+      calc(14px + env(safe-area-inset-bottom)) 14px;
+  }
+
+  .done {
+    margin: 3vh auto 0;
+    padding: 0 2px;
+  }
+
+  .doneTitle {
+    font-size: 14px;
+  }
+
+  .doneList li {
+    font-size: 16px;
+  }
+
+  .whisper p {
+    font-size: 13.5px;
+    line-height: 1.9;
+  }
+}
