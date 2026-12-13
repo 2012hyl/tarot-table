@@ -5,7 +5,7 @@
  * 输出限死：1–2 条、每条 24 字内，只要问句本身，不要解释。
  */
 
-import { type Env, corsFor, guard, json, preflight } from './_lib';
+import { type Env, corsFor, guardLight, json, preflight } from './_lib';
 
 interface RefineBody {
   question?: string;
@@ -34,7 +34,7 @@ export async function onRequestPost(context: {
   const pre = preflight(request, env);
   if (pre) return pre;
 
-  const gate = await guard(request, env);
+  const gate = await guardLight(request, env);
   if (!gate.ok) return gate.response;
 
   if (!env.DEEPSEEK_API_KEY) {

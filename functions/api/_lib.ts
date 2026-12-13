@@ -285,3 +285,32 @@ export async function guard(
 
   return { ok: true, origin };
 }
+
+/**
+ * 只校验来源与令牌，**不占限额**。
+ * 给 /api/refine 这类「改写建议」的轻接口用：它不花解读额度，
+ * 否则用户改两次问法就把 6 次/10 分钟的解读额度吃光了。
+ */
+export async function guardLight(
+  request: Request,
+  env: Env,
+): Promise<{ ok: true } | { ok: false; response: Response }> {
+  const origin = callerOrigin(request);
+  const cors = corsFor(request, env);
+
+  if (!isAllowedOrigin(origin, env)) {
+    return {
+      ok: false,
+      response: json({ ok: false, error: '这个来源不允许调用接口。' }, 403, cors),
+    };
+  }
+
+  if (!(await verifyToken(request.headers.get('x-tarot-token'), env, origin))) {
+    return {
+      ok: false,
+      response: json({ ok: false, error: '令牌无效或已过期。', code: 'token' }, 401, cors),
+    };
+  }
+
+  return { ok: true };
+}
