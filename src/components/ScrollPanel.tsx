@@ -1,7 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import styles from './ScrollPanel.module.css';
 import { useTarotStore } from '../store/tarotStore';
-import { isWithinCooldown, QUESTION_MAX_LEN, validateQuestion } from '../logic/deck';
+import {
+  countCjk,
+  isWithinCooldown,
+  QUESTION_MAX_LEN,
+  QUESTION_MIN_CJK,
+  rewriteYesNo,
+  validateQuestion,
+} from '../logic/deck';
+import { requestSuggestions } from '../api/refine';
 
 /** 同一问题短期不重问（规则 4）：十分钟内重复提问只提示、不再抽牌。 */
 const COOLDOWN_MS = 10 * 60 * 1000;
@@ -37,6 +45,8 @@ export function ScrollPanel(): JSX.Element | null {
   const [value, setValue] = useState('');
   const [verdict, setVerdict] = useState<string | null>(null);
   const [sealing, setSealing] = useState(false);
+  const [tips, setTips] = useState<string[]>([]);
+  const tipsCache = useRef<Map<string, string[]>>(new Map());
   const didAutoOpen = useRef(false);
   const sealTimer = useRef<number | null>(null);
 
@@ -65,11 +75,40 @@ export function ScrollPanel(): JSX.Element | null {
     setOpen(true);
   }, [question]);
 
+  // 边写边给改写建议（本地规则，不联网）
+  useEffect(() => {
+    if (!open) return;
+    const text = value.trim();
+    if (countCjk(text) < QUESTION_MIN_CJK) {
+      setTips([]);
+      return;
+    }
+    if (validateQuestion(text).ok) {
+      setTips([]);
+      return;
+    }
+    const local = rewriteYesNo(text);
+    setTips(local ? [local] : []);
+  }, [value, open]);
+
   const submit = useCallback(() => {
     if (sealing) return; // 防重入：印章落下期间忽略连点
     const v = validateQuestion(value);
     if (!v.ok) {
       setVerdict(VERDICT_TEXT[v.reason ?? 'empty']);
+      // 问法有问题：先给本地改写，再让后端补一条更像人会问的
+      const key = value.trim();
+      const local = rewriteYesNo(key);
+      setTips(local ? [local] : []);
+      if (key.length >= 4 && !tipsCache.current.has(key)) {
+        void requestSuggestions(key).then((remote) => {
+          tipsCache.current.set(key, remote);
+          const merged = [...(local ? [local] : []), ...remote].filter(
+            (t, i, arr) => arr.indexOf(t) === i,
+          );
+          setTips(merged.slice(0, 2));
+        });
+      }
       return;
     }
     const key = value.trim();
@@ -77,6 +116,7 @@ export function ScrollPanel(): JSX.Element | null {
       setVerdict(VERDICT_TEXT.cooldown);
       return;
     }
+    setTips([]);
     lastAsked[key] = Date.now();
     setVerdict(null);
     // 落印的一瞬：印章压下 → 收卷
@@ -120,6 +160,11 @@ export function ScrollPanel(): JSX.Element | null {
   }
 
   const who = WHO.find((w) => w.id === readingFor) ?? WHO[0];
+
+  // 边写边提示：不必等落印才知道这句话能不能用（移动端尤其重要）
+  const liveVerdict = value.trim() ? validateQuestion(value) : null;
+  const liveMsg = liveVerdict && !liveVerdict.ok ? (VERDICT_TEXT[liveVerdict.reason ?? 'empty'] ?? null) : null;
+  const shownVerdict = verdict ?? liveMsg;
 
   return (
     <div className={styles.wrap}>
@@ -168,9 +213,29 @@ export function ScrollPanel(): JSX.Element | null {
             <span className={styles.inkLine} aria-hidden />
           </div>
 
-          <p className={verdict ? styles.verdict : styles.verdictEmpty} role="status">
-            {verdict ?? '\u00a0'}
+          <p className={shownVerdict ? styles.verdict : styles.verdictEmpty} role="status">
+            {shownVerdict ?? '\u00a0'}
           </p>
+
+          {tips.length > 0 && (
+            <div className={styles.tipsRow}>
+              <span className={styles.tipsLabel}>换个问法</span>
+              {tips.map((tip) => (
+                <button
+                  key={tip}
+                  type="button"
+                  className={styles.tipChip}
+                  onClick={() => {
+                    setValue(tip);
+                    setVerdict(null);
+                    setTips([]);
+                  }}
+                >
+                  {tip}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className={styles.whoRow} role="group" aria-label="替谁占卜">
             <span className={styles.whoLabel}>替谁</span>

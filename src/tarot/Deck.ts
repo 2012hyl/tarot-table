@@ -8,6 +8,9 @@ import type { CardDef } from '../types/tarot';
  *  - pointerdown 在牌堆容器上处理：把最上层牌交给场景（onPull）。
  */
 
+/** 整叠最多露出多少纵向厚度（px）：压住厚度，避免 78 张堆成一块板。 */
+const MAX_STACK_SPREAD = 13;
+
 export class Deck extends Container {
   private cards: TarotCard[] = [];
   private cardW = 0;
@@ -58,8 +61,11 @@ export class Deck extends Container {
       card.setDisplaySize(this.cardW, this.cardH);
       card.zIndex = i;
       card.eventMode = 'none';
-      const off = i - (total - 1) / 2; // 居中对称错位，露出叠层、看得出是一副牌
-      card.place(off * 0.4, off * 1.2, 0);
+      // 居中对称错位：78 张若按 1.2px 递进会堆成 93px 的厚砖，
+      // 这里把「整叠露出的厚度」压住，远看是一副薄牌而不是一块黑板。
+      const off = i - (total - 1) / 2;
+      const spread = Math.max(-MAX_STACK_SPREAD, Math.min(MAX_STACK_SPREAD, off * 0.5));
+      card.place(off * 0.16, spread, 0);
       this.cards.push(card);
       this.addChild(card);
       this.onCardCreated?.(card);
@@ -80,6 +86,23 @@ export class Deck extends Container {
     card.zIndex = z;
     card.eventMode = 'none';
     card.place(x, y, rotation);
+  }
+
+  /** 显示/隐藏第 i 张牌（分摞时只留每摞最上面那张，避免 78 层叠加出重影）。 */
+  setCardVisible(i: number, visible: boolean): void {
+    const card = this.cards[i];
+    if (card) card.visible = visible;
+  }
+
+  /** 单独开关第 i 张牌的接触阴影。 */
+  setCardShadow(i: number, visible: boolean): void {
+    const card = this.cards[i];
+    if (card) card.setShadowVisible(visible);
+  }
+
+  /** 全部显示（并回一摞后调用）。 */
+  showAllCards(): void {
+    for (const card of this.cards) card.visible = true;
   }
 
   setDisplaySize(w: number, h: number): void {
@@ -123,6 +146,14 @@ export class Deck extends Container {
     this.addChild(card);
     card.place(off * 0.4, off * 1.2, rotation);
     this.refreshTopInteractive();
+    this.updateShadowStack();
+  }
+
+  /** 只有最上层牌保留投影，避免整叠阴影叠加成黑块。 */
+  private updateShadowStack(): void {
+    for (let i = 0; i < this.cards.length; i++) {
+      this.cards[i].setShadowVisible(false);
+    }
   }
 
   destroyDeck(): void {
@@ -134,6 +165,9 @@ export class Deck extends Container {
   private refreshTopInteractive(): void {
     for (let i = 0; i < this.cards.length; i++) {
       this.cards[i].eventMode = i === this.cards.length - 1 ? 'static' : 'none';
+      // 牌堆里的牌不各自投影：整叠投影由场景的 deckShadow 统一画，
+      // 否则 78 张的贴地阴影会叠成一整块梯形黑斑（手机竖屏尤其明显）
+      this.cards[i].setShadowVisible(false);
     }
     this.cursor = this.cards.length > 0 ? 'grab' : 'default';
     this.eventMode = this.cards.length > 0 ? 'static' : 'none';

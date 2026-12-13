@@ -140,6 +140,30 @@ export function validateQuestion(raw: string): QuestionVerdict {
   return { ok: true, reason: 'ok' };
 }
 
+/**
+ * 本地把「是非题」改写成开放问句——不联网也能给建议。
+ * 只做词形替换，不编新信息；改不出来就返回 null，交给后端再试。
+ */
+export function rewriteYesNo(raw: string): string | null {
+  const q = raw.trim().replace(/[?？。!！,，、\s]+$/g, '');
+  if (!q) return null;
+  if (!YES_NO.test(q)) return null;
+
+  // 「我要不要离职」→ 去掉主语与助动词，留下事情本身
+  const core = q
+    .replace(/^(我|我们|你|他|她|它)?(到底|究竟)?(是否|是不是|会不会|能不能|可不可以|要不要|该不该|好不好|有没有|能否)/, '')
+    .replace(/^(要|能|会|该|可以)/, '')
+    .replace(/(会吗|能吗|是吗|吗|呢)$/, '')
+    .replace(/^[，,、\s]+|[，,、\s]+$/g, '')
+    .trim();
+
+  if (countCjk(core) < 2) return null;
+  // 太长的原句不硬塞模板
+  if (core.length > 22) return `${core.slice(0, 22)}……接下来会怎样发展`;
+
+  return `${core}，接下来会怎样发展`;
+}
+
 export const ELEMENT_LABEL: Record<Element, string> = {
   fire: '火',
   water: '水',

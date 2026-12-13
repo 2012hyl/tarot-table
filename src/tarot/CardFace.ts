@@ -172,14 +172,29 @@ export function createFaceTexture(def: CardDef): Texture {
 
   ctx.textAlign = 'center';
   ctx.fillStyle = INK;
-  ctx.font = '600 30px Georgia, "Times New Roman", serif';
+  // 牌名：按可用宽度自动缩字，长名（The Hierophant / Two of Pentacles）不会被切掉
+  const nameMax = W - 52;
+  let nameSize = 30;
+  ctx.font = `600 ${nameSize}px Georgia, "Times New Roman", serif`;
+  const nameW = ctx.measureText(def.name).width;
+  if (nameW > nameMax) {
+    nameSize = Math.max(16, Math.floor((nameSize * nameMax) / nameW));
+    ctx.font = `600 ${nameSize}px Georgia, "Times New Roman", serif`;
+  }
   ctx.fillText(def.name, cx, H - 74);
 
   ctx.fillStyle = INK_DIM;
-  ctx.font = '500 17px Georgia, "Times New Roman", serif';
   const suitLabel =
     def.suit === 'major' ? 'MAJOR ARCANA' : def.suit.toUpperCase();
-  ctx.fillText(`${def.number} · ${suitLabel}`, cx, H - 46);
+  const sub = `${def.number} · ${suitLabel}`;
+  let subSize = 17;
+  ctx.font = `500 ${subSize}px Georgia, "Times New Roman", serif`;
+  const subW = ctx.measureText(sub).width;
+  if (subW > nameMax) {
+    subSize = Math.max(12, Math.floor((subSize * nameMax) / subW));
+    ctx.font = `500 ${subSize}px Georgia, "Times New Roman", serif`;
+  }
+  ctx.fillText(sub, cx, H - 46);
 
   const texture = Texture.from(canvas);
   cache.set(def.id, texture);

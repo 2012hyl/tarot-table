@@ -634,3 +634,49 @@
 .sealRow { margin-top: 10px; }
 .seal { width: 68px; height: 68px; }
 .sealHint { margin-top: 6px; }
+
+/* 手机：校验提示留白，长句不贴边 */
+@media (max-width: 480px) {
+  .verdict {
+    font-size: 12.5px;
+    line-height: 1.55;
+    padding: 0 8px;
+  }
+}
+/* ── 换个问法：校验不通过时给的改写建议 ── */
+.tipsRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 8px;
+  margin: -2px 0 6px;
+  padding: 0 10px;
+}
+
+.tipsLabel {
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  color: rgba(92, 62, 30, 0.62);
+  white-space: nowrap;
+}
+
+.tipChip {
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(139, 26, 26, 0.35);
+  background: rgba(139, 26, 26, 0.06);
+  color: #6d1f1a;
+  font-size: 12.5px;
+  line-height: 1.5;
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.tipChip:hover,
+.tipChip:focus-visible {
+  background: rgba(139, 26, 26, 0.12);
+  border-color: rgba(139, 26, 26, 0.55);
+  outline: none;
+}
