@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import styles from './ScrollPanel.module.css';
 import { useTarotStore } from '../store/tarotStore';
-import { isWithinCooldown, validateQuestion } from '../logic/deck';
+import { isWithinCooldown, QUESTION_MAX_LEN, validateQuestion } from '../logic/deck';
 
 /** 同一问题短期不重问（规则 4）：十分钟内重复提问只提示、不再抽牌。 */
 const COOLDOWN_MS = 10 * 60 * 1000;
@@ -9,6 +9,9 @@ const lastAsked: Record<string, number> = {};
 
 const VERDICT_TEXT: Record<string, string> = {
   empty: '写下你要问的事——不必完美，先落在纸上。',
+  'too-short': '再多写几个字——具体一点，牌才答得清楚。',
+  meaningless: '这不像一个问题——写下你真正想弄明白的那件事。',
+  'too-long': '问题太长了，留一句最想知道的就好。',
   'yes-no': '试着把「是不是」换成「会如何发展」，问题会更透亮。',
   taboo: '生死、输赢与司法之事，塔罗不涉——请换一个更贴近心意的问题。',
   cooldown: '同一件事，先让它沉淀——过一会儿再问，牌义才听得清。',
@@ -154,7 +157,7 @@ export function ScrollPanel(): JSX.Element | null {
             <input
               className={styles.input}
               value={value}
-              maxLength={40}
+              maxLength={QUESTION_MAX_LEN}
               onChange={(e) => setValue(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') submit();

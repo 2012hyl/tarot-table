@@ -72,6 +72,12 @@ export async function onRequestPost(context: {
     return json({ ok: false, error: '缺少牌面。' }, 400, cors);
   }
 
+  // 提问兜底校验：前端已拦一次，这里再拦一次「没问清楚」的请求（既省 token，也防脚本刷）。
+  const cjkCount = (question.match(/[\u4e00-\u9fa5]/g) ?? []).length;
+  if (question && cjkCount < 4) {
+    return json({ ok: false, error: '这个问题还太模糊，先写清楚要问什么。' }, 400, cors);
+  }
+
   const cardLines = cards
     .map(
       (card, i) =>

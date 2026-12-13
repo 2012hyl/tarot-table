@@ -94,10 +94,22 @@ export function isWithinCooldown(
   return last != null && Date.now() - last < cooldownMs;
 }
 
-/** 提问基本校验：是否非空、是否疑似「是非题」/「禁忌话题」。 */
+/** 提问基本校验：非空、不是乱码、短到问不清、疑似「是非题」/「禁忌话题」。 */
 export interface QuestionVerdict {
   ok: boolean;
-  reason?: 'empty' | 'yes-no' | 'taboo' | 'ok';
+  reason?: 'empty' | 'too-short' | 'meaningless' | 'too-long' | 'yes-no' | 'taboo' | 'ok';
+}
+
+/** 至少要有的汉字数：少于此数说明没问清楚（"111" 之类直接判无效）。 */
+export const QUESTION_MIN_CJK = 4;
+/** 提问长度上限，与卷轴输入框一致。 */
+export const QUESTION_MAX_LEN = 40;
+
+const CJK = /[\u4e00-\u9fa5]/g;
+
+/** 统计汉字个数，用来区分「真在提问」和「随手敲了几个字符」。 */
+export function countCjk(text: string): number {
+  return (text.match(CJK) ?? []).length;
 }
 
 // 是非题：这类问题问“会不会/能不能”，塔罗只能答“如何发展”，须引导改写
@@ -108,9 +120,21 @@ const TABOO =
   /(死亡|去世|死期|寿命|还能活|癌症|绝症|重病|手术|抑郁|自杀|彩票|赌博|开奖|号码|官司|判决|赢不赢|出轨|怀孕|胎儿|身份证|密码)/i;
 
 export function validateQuestion(raw: string): QuestionVerdict {
-  const q = raw.trim();
+  const q = raw.trim().replace(/\s+/g, ' ');
   if (!q) return { ok: false, reason: 'empty' };
   if (q.length < 2) return { ok: false, reason: 'empty' };
+  if (q.length > QUESTION_MAX_LEN) return { ok: false, reason: 'too-long' };
+
+  const cjk = countCjk(q);
+  // 一个汉字都没有：纯数字、纯字母、纯符号（111 / asdf / ？？？）
+  if (cjk === 0) return { ok: false, reason: 'meaningless' };
+  // 有汉字但太短：问不清（你好 / 转岗）
+  if (cjk < QUESTION_MIN_CJK) return { ok: false, reason: 'too-short' };
+  // 复读机：整句只有一两种字符反复出现（哈哈哈哈哈哈）
+  if (q.length >= 4 && new Set(q.split('')).size <= 2) {
+    return { ok: false, reason: 'meaningless' };
+  }
+
   if (TABOO.test(q)) return { ok: false, reason: 'taboo' };
   if (YES_NO.test(q)) return { ok: false, reason: 'yes-no' };
   return { ok: true, reason: 'ok' };
