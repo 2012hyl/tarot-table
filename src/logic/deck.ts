@@ -177,23 +177,32 @@ export function rewriteYesNo(raw: string): string | null {
   return `${core}，接下来会怎样发展`;
 }
 
+const TIME_WORD = /(今天|明天|今晚|后天|这周|这周末|周末|下周)/;
+const CONCRETE_PHRASE =
+  /(该去哪|该去哪里|去哪儿|去哪里|去哪好|该去|买哪个|买什么|选哪个|挑哪个|哪个好|哪一个好|该选|几点|什么时候|哪天|多少钱|叫什么|住哪)/g;
+
 /**
  * 本地把「事实型」问题（明天该去哪 / 几点 / 买哪个）改写成牌能答的问句。
- * 同样只换问法：去掉「去哪 / 哪个 / 几点」这类要具体答案的词，留下事情本身。
+ * 只换问法：剥掉「去哪 / 哪个 / 几点」这类要具体答案的词，留下事情本身；
+ * 事情被剥光的（纯「我明天该去哪」），把时间词留下来做落点。
  */
 export function rewriteConcrete(raw: string): string | null {
   const q = raw.trim().replace(/[?？。!！,，、\s]+$/g, '');
   if (!q || !CONCRETE.test(q)) return null;
 
+  const time = (q.match(TIME_WORD) ?? [])[0] ?? '';
   const core = q
-    .replace(/^(我|我们|你|他|她|它)?(明天|今天|今晚|后天)?/, '')
-    .replace(/(该去哪|该去哪里|去哪儿|去哪里|去哪好|该去|买哪个|买什么|选哪个|挑哪个|哪个好|哪一个好|该选|几点|什么时候|哪天|多少钱|叫什么|住哪)/g, '')
-    .replace(/^[，,、\s]+|[，,、\s]+$/g, '')
+    .replace(/^(我|我们|你|他|她|它)/, '')
+    .replace(CONCRETE_PHRASE, '')
+    .replace(TIME_WORD, '')
+    .replace(/^[，,、的\s]+|[，,、的\s]+$/g, '')
     .trim();
 
-  if (countCjk(core) < 2) return null;
-  const head = core.length > 20 ? `${core.slice(0, 20)}……` : core;
-  return `${head}这件事上，我该看重什么`;
+  if (countCjk(core) >= 2) {
+    const head = core.length > 20 ? `${core.slice(0, 20)}……` : core;
+    return `${head}这件事，我该看重什么`;
+  }
+  return time ? `${time}的安排，我该看重什么` : '这件事上，我该看重什么';
 }
 
 export const ELEMENT_LABEL: Record<Element, string> = {
