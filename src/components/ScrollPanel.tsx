@@ -11,6 +11,7 @@ import {
   validateQuestion,
 } from '../logic/deck';
 import { requestSuggestions } from '../api/refine';
+import { track } from '../api/beacon';
 
 /** 同一问题短期不重问（规则 4）：十分钟内重复提问只提示、不再抽牌。 */
 const COOLDOWN_MS = 10 * 60 * 1000;
@@ -23,7 +24,7 @@ const VERDICT_TEXT: Record<string, string> = {
   'too-long': '问题太长了，留一句最想知道的就好。',
   'yes-no': '试着把「是不是」换成「会如何发展」，问题会更透亮。',
   concrete: '「去哪」「几点」「买哪个」牌给不出答案——换成「这件事我该看重什么」，它才说得上话。',
-  taboo: '生死、输赢与司法之事，塔罗不涉——请换一个更贴近心意的问题。',
+  taboo: '这件事塔罗不下判断——想继续的话，可以只问自己这一侧。',
   cooldown: '同一件事，先让它沉淀——过一会儿再问，牌义才听得清。',
 };
 
@@ -98,6 +99,7 @@ export function ScrollPanel(): JSX.Element | null {
     const v = validateQuestion(value);
     if (!v.ok) {
       setVerdict(VERDICT_TEXT[v.reason ?? 'empty']);
+      track('ask_blocked', { step: 'scroll', reason: v.reason ?? 'empty' });
       // 问法有问题：先给本地改写，再让后端补一条更像人会问的
       const key = value.trim();
       const local = rewriteYesNo(key) ?? rewriteConcrete(key);
@@ -116,6 +118,7 @@ export function ScrollPanel(): JSX.Element | null {
     const key = value.trim();
     if (isWithinCooldown(key, lastAsked, COOLDOWN_MS)) {
       setVerdict(VERDICT_TEXT.cooldown);
+      track('ask_blocked', { step: 'scroll', reason: 'cooldown' });
       return;
     }
     setTips([]);
@@ -124,6 +127,7 @@ export function ScrollPanel(): JSX.Element | null {
     // 落印的一瞬：印章压下 → 收卷
     setSealing(true);
     setQuestion(key);
+    track('ask_seal', { step: 'scroll', result: readingFor });
     if (sealTimer.current) window.clearTimeout(sealTimer.current);
     sealTimer.current = window.setTimeout(() => {
       setValue('');
@@ -134,7 +138,7 @@ export function ScrollPanel(): JSX.Element | null {
       store.resetDeck(true);
       store.setRitualStep('shuffle');
     }, 420);
-  }, [value, setQuestion, sealing]);
+  }, [value, setQuestion, sealing, readingFor]);
 
   // 仪式进行中（洗牌 / 切牌 / 抽牌）：卷轴完全收起，避免浮签与仪式头部重叠
   if (ritualStep != null) return null;
@@ -216,8 +220,9 @@ export function ScrollPanel(): JSX.Element | null {
             <span className={styles.inkLine} aria-hidden />
           </div>
 
+          {/* 没有判词时，这一行就说「不保存」——正在写字的人最需要看到它 */}
           <p className={shownVerdict ? styles.verdict : styles.verdictEmpty} role="status">
-            {shownVerdict ?? '\u00a0'}
+            {shownVerdict ?? '问题只用于本次解读 · 不保存、不留记录'}
           </p>
 
           {tips.length > 0 && (
@@ -232,6 +237,7 @@ export function ScrollPanel(): JSX.Element | null {
                     setValue(tip);
                     setVerdict(null);
                     setTips([]);
+                    track('tip_click', { step: 'scroll' });
                   }}
                 >
                   {tip}
