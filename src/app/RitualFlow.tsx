@@ -6,7 +6,6 @@ const ShuffleStage = lazy(() =>
 );
 import { useTarotStore } from '../store/tarotStore';
 import { requestReading, toReadingCards } from '../api/reading';
-import { track } from '../api/beacon';
 import styles from './RitualFlow.module.css';
 import './ritual-ui.css';
 
@@ -48,19 +47,16 @@ export function RitualFlow(): JSX.Element | null {
       forWhom: readingFor,
     })
       .then((text) => {
-        if (!alive) return;
-        setWhisper({ status: 'ok', text });
-        // 埋点只记结果，不记解读内容与问题原文。
-        track('reading_ok', { step: 'reading', result: attempt > 0 ? 'retry' : 'first' });
+        if (alive) setWhisper({ status: 'ok', text });
       })
       .catch((err: unknown) => {
-        if (!alive) return;
-        setWhisper({
-          status: 'error',
-          text: '',
-          error: err instanceof Error ? err.message : '解读失败',
-        });
-        track('reading_fail', { step: 'reading', result: 'error' });
+        if (alive) {
+          setWhisper({
+            status: 'error',
+            text: '',
+            error: err instanceof Error ? err.message : '解读失败',
+          });
+        }
       });
 
     return () => {
@@ -76,10 +72,17 @@ export function RitualFlow(): JSX.Element | null {
         <header className={styles.top}>
           <span className={styles.stepName}>一 · 洗牌</span>
           {question && <span className={styles.question}>所问 · {question}</span>}
-          <span className={styles.hint}>在牌堆上左右快速扫动 · 停手片刻自会聚拢</span>
+          <span className={styles.hint}>搓得急，牌就翻得多。停手，它们自己会拢。</span>
         </header>
         <Suspense fallback={null}>
-          <ShuffleStage transparent done={() => setStep('cut')} />
+          <ShuffleStage
+            transparent
+            done={(strength) => {
+              // 洗牌的用力程度决定这副牌翻面的比例（逆位多少）
+              useTarotStore.getState().setShuffleStrength(strength);
+              setStep('cut');
+            }}
+          />
         </Suspense>
       </div>
     );
@@ -101,36 +104,69 @@ export function RitualFlow(): JSX.Element | null {
         </ul>
 
         {whisper.status === 'loading' && (
-          <p className={styles.whisperHint}>
-            解牌人正在看这三张牌
-            <span className={styles.dots}>…</span>
-          </p>
+          <div className={styles.whisperHintWrap}>
+            <div className={styles.skeleton} aria-hidden>
+              <span />
+              <span />
+              <span />
+            </div>
+            <p className={styles.whisperHint}>
+              读牌人在看这三张牌
+              <span className={styles.dots}>…</span>
+            </p>
+          </div>
         )}
 
         {whisper.status === 'error' && (
           <p className={styles.whisperError}>
-            {whisper.error}
+            这回没读出来。牌还在，点一下再试。
             <button className={styles.retryBtn} onClick={() => setAttempt((n) => n + 1)}>
-              再试一次
+              重读
             </button>
           </p>
         )}
 
         {whisper.status === 'ok' && (
           <div className={styles.whisper}>
-            {whisper.text.split(/\n{2,}/).map((para, i) => (
-              <p key={i}>{para}</p>
-            ))}
+            {whisper.text
+              .split(/\n{2,}/)
+              .filter((p) => p.trim().length > 0)
+              .map((para, i) => {
+                const m = /^([^：:]{1,14})[：:]\s*(.*)$/.exec(para.trim());
+                if (!m) return <p key={i}>{para}</p>;
+                const [, label, body] = m;
+                // 牌名已在顶部小牌里出现过，正文不再重复；其余标签（合起来看 / 礼物）单独成小标
+                if (/（(过去|现在|未来)）/.test(label)) return <p key={i}>{body}</p>;
+                return (
+                  <p key={i}>
+                    <span className={styles.paraLabel}>{label}</span>
+                    {body}
+                  </p>
+                );
+              })}
           </div>
         )}
 
-        <p className={styles.disclaimer}>
-          仅供自我梳理与娱乐 · 不构成医疗、法律或投资建议 · 问题不保存 · 决定权在你
+        <p className={styles.disclaimer}>这局到此 · 决定权在你</p>
+        <p className={styles.disclaimerSub}>
+          仅供自我梳理与娱乐 · 不构成医疗、法律或投资建议
         </p>
 
-        <button className={styles.primaryBtn} onClick={() => setStep(null)}>
-          回到牌桌
-        </button>
+        <div className={styles.footBar}>
+          <button
+            type="button"
+            className={styles.textBtn}
+            onClick={() => {
+              const el = document.querySelector('[class*="doneGhost"] > div');
+              if (el) el.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          >
+            重看牌面
+          </button>
+          <button type="button" className={styles.textBtn} onClick={() => setStep(null)}>
+            回到牌桌
+          </button>
+        </div>
       </div>
     </div>
   );

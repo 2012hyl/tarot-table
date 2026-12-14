@@ -14,7 +14,8 @@ import { createBackTexture } from './CardBack';
 import { createFaceTexture } from './CardFace';
 import type { CardDef } from '../types/tarot';
 import { FULL_DECK } from '../logic/catalog';
-import { isReversed, newShuffledPile } from '../logic/deck';
+import { newShuffledPile, turnPile } from '../logic/deck';
+import type { PileCard } from '../logic/deck';
 import {
   createCandleGlowTexture,
   createContactShadowTexture,
@@ -51,8 +52,8 @@ export class TarotTable {
   private app!: Application;
   private root!: Container;
   private deck!: Deck;
-  /** 当前牌库（一副已洗的 78 张，决定抽牌顺序）。 */
-  private pile: CardDef[] = [];
+  /** 当前牌库（一副已洗的 78 张，决定抽牌顺序与每张牌的朝向）。 */
+  private pile: PileCard[] = [];
   private freeCards: TarotCard[] = [];
   /** 已经落桌的牌：可以随手再挪，不再计入抽牌数 */
   private placed = new Set<TarotCard>();
@@ -97,6 +98,8 @@ export class TarotTable {
   private turnPointerId = -1;
   /** 转向吸附补间（牌在 update 里自己缓动，Deck 的牌不走物理循环）。 */
   private turnAnim: { from: number; to: number; t0: number } | null = null;
+  /** 转向落定后的节拍计时（此局已定 → 停 0.3s → 抽牌）。 */
+  private beatTimer = 0;
   /** 切牌阶段：每摞张数（按牌序从底到顶），空数组＝未进入切牌。 */
   private cutSegments: number[] = [];
   /** 三分：点选叠序（先后＝从上到下）。 */
@@ -208,6 +211,10 @@ export class TarotTable {
     this.turnDragging = false;
     this.awaitingTurn = false;
     this.turnAnim = null;
+    if (this.beatTimer) {
+      window.clearTimeout(this.beatTimer);
+      this.beatTimer = 0;
+    }
     this.drawIdx = 0;
     this.cutSegments = [];
     this.cutPick = [];
@@ -243,6 +250,10 @@ export class TarotTable {
     window.removeEventListener('pointerup', this.onTurnDragEnd);
     window.removeEventListener('pointercancel', this.onTurnDragEnd);
     this.turnDragging = false;
+    if (this.beatTimer) {
+      window.clearTimeout(this.beatTimer);
+      this.beatTimer = 0;
+    }
     // init 可能尚未完成（组件快速卸载 / StrictMode 双重挂载），
     // 此时 app / deck 仍为 undefined，必须防御。
     if (!this.app) return;
@@ -295,6 +306,12 @@ export class TarotTable {
     this.root.addChild(this.vignette);
   }
 
+  /** 洗牌强度 → 翻面比例：搓得轻翻得少，搓得急翻得多（0.25~0.75）。 */
+  private flipRate(): number {
+    const s = useTarotStore.getState().shuffleStrength;
+    return clamp(0.25 + s * 0.5, 0.25, 0.75);
+  }
+
   /** 重建（或首次创建）一副 78 张的洗牌牌库。init 与 resetDeck 共用。 */
   private async buildDeck(): Promise<void> {
     // 重建前先拆除旧牌堆（首次调用时 deck 尚未创建，需防御）
@@ -304,7 +321,7 @@ export class TarotTable {
       this.deck.removeAllListeners();
     }
     await this.ensureFaceTextures();
-    this.pile = newShuffledPile();
+    this.pile = newShuffledPile(this.flipRate());
     this.deck = new Deck(
       this.app.canvas,
       this.pile,
@@ -423,8 +440,14 @@ export class TarotTable {
 
   // ── 切牌：真实分摞（二分一刀 / 三分两刀），三分再逐摞点选叠序 ──
 
-  /** 进入切牌：整副牌先是一摞，等待用户拖开。 */
+  /** 进入切牌：按刚洗完的强度重排一副牌（洗牌这一步真正决定牌序与翻面），整副先是一摞。 */
   private enterCutStage(): void {
+    if (this.beatTimer) {
+      window.clearTimeout(this.beatTimer);
+      this.beatTimer = 0;
+    }
+    this.pile = newShuffledPile(this.flipRate());
+    this.rebuildDeckFromPile();
     this.cutSegments = [this.deck.size];
     this.cutPick = [];
     this.cutTarget = -1;
@@ -629,7 +652,7 @@ export class TarotTable {
       acc += segs[i];
     }
     // pile 的存储顺序是「从底到顶」，而点选顺序是「从上到下」，所以要倒着拼
-    const next: CardDef[] = [];
+    const next: PileCard[] = [];
     for (let i = order.length - 1; i >= 0; i -= 1) {
       const r = ranges[order[i]];
       for (let j = 0; j < r.count; j += 1) next.push(this.pile[r.start + j]);
@@ -648,7 +671,7 @@ export class TarotTable {
     this.interactionLock = false;
     const store = useTarotStore.getState();
     store.setRitualStep('turn');
-    store.pushEvent('settle', '已切好 · 按住牌堆左右拖动，把牌转向');
+    store.pushEvent('settle', '按住牌堆，转一圈');
   }
 
   // ── 切牌后：拖动牌堆转向（每张牌绕自己中心转，松手吸附 ±90°）──
@@ -691,20 +714,36 @@ export class TarotTable {
       to: (dir * Math.PI) / 2,
       t0: performance.now(),
     };
-    useTarotStore
-      .getState()
-      .pushEvent('settle', dir > 0 ? '牌堆顺时针归位。' : '牌堆逆时针归位。');
+    useTarotStore.getState().pushEvent('settle', '已转 · 前方落定');
   };
 
-  /** 吸附完成 → 解锁并进入抽牌。 */
+  /** 吸附完成 → 朝向定局 → 0.3 秒节拍后进入抽牌。 */
   private finishTurn(): void {
     this.turnAnim = null;
     this.awaitingTurn = false;
-    this.interactionLock = false;
     this.drawIdx = 0;
     const store = useTarotStore.getState();
-    store.setRitualStep('draw');
-    store.pushEvent('settle', '朝向已定 · 请抽牌');
+    // 转向决定朝向：替自己＝保持洗牌时的朝向；替他人＝整副取反（从对面看，正逆互换）
+    if (store.readingFor === 'other') {
+      this.pile = turnPile(this.pile);
+      this.deck.flipAll();
+    }
+    // 光先起 → 0.35s 出字「此局已定」→ 停 0.6s → 0.95s 淡出、抽牌引导接手 → 1.2s 可交互
+    this.deckRing.alpha = 0.42;
+    this.interactionLock = true;
+    this.beatTimer = window.setTimeout(() => {
+      this.beatTimer = 0;
+      useTarotStore.getState().pushEvent('settle', '此局已定');
+      this.beatTimer = window.setTimeout(() => {
+        this.beatTimer = 0;
+        useTarotStore.getState().pushEvent('settle', '三张，你挑。');
+        this.beatTimer = window.setTimeout(() => {
+          this.beatTimer = 0;
+          this.interactionLock = false;
+          useTarotStore.getState().setRitualStep('draw');
+        }, 250);
+      }, 600);
+    }, 350);
   }
 
   /** 用当前 pile（已 cutTwo 重排）重建牌堆，不重新洗牌。 */
@@ -787,7 +826,7 @@ export class TarotTable {
       if (this.placed.has(card)) return;
       this.placed.add(card);
       card.revealed = true;
-      card.setReversed(isReversed());
+      // 朝向随牌走：不在这里掷骰子，牌在洗牌时就带好了正/逆位
       card.flip(true);
       if (store.ritualStep === 'draw' && this.drawIdx < 3) {
         // 每张抽出就落账：之前只在第三张才 setReading，前两张的记录会丢掉，

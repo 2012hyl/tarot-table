@@ -1,6 +1,6 @@
 import { Container, FederatedPointerEvent, Texture } from 'pixi.js';
 import { TarotCard } from './TarotCard';
-import type { CardDef } from '../types/tarot';
+import type { PileCard } from '../logic/deck';
 
 /**
  * Deck：牌堆。
@@ -20,7 +20,7 @@ export class Deck extends Container {
 
   constructor(
     private canvas: HTMLCanvasElement,
-    private defs: CardDef[],
+    private pile: PileCard[],
     private back: Texture,
     private faceTextures: Map<string, Texture>,
   ) {
@@ -49,15 +49,17 @@ export class Deck extends Container {
   build(): void {
     // 错位以「叠心」为原点对称展开：牌堆旋转时绕自身中心转，
     // 不会绕着叠外某点甩偏（90° 转向时整叠“飞”出原位/出屏）。
-    const total = this.defs.reduce(
-      (acc, def) => acc + (this.faceTextures.get(def.id) ? 1 : 0),
+    const total = this.pile.reduce(
+      (acc, p) => acc + (this.faceTextures.get(p.def.id) ? 1 : 0),
       0,
     );
     let i = 0;
-    for (const def of this.defs) {
-      const face = this.faceTextures.get(def.id);
+    for (const p of this.pile) {
+      const face = this.faceTextures.get(p.def.id);
       if (!face) continue;
-      const card = new TarotCard(def, this.canvas, this.back, face);
+      const card = new TarotCard(p.def, this.canvas, this.back, face);
+      // 朝向随牌走：建牌堆时就把洗牌定下的朝向安在牌上
+      card.setReversed(p.reversed);
       card.setDisplaySize(this.cardW, this.cardH);
       card.zIndex = i;
       card.eventMode = 'none';
@@ -109,6 +111,11 @@ export class Deck extends Container {
     this.cardW = w;
     this.cardH = h;
     for (const card of this.cards) card.setDisplaySize(w, h);
+  }
+
+  /** 整副牌朝向取反：替他人占卜转向时用（从对面看，正逆互换）。 */
+  flipAll(): void {
+    for (const card of this.cards) card.setReversed(!card.reversed);
   }
 
   /** 让牌堆里每张牌绕自己的中心旋转（牌堆容器本身不转，故整叠不会甩出屏） */

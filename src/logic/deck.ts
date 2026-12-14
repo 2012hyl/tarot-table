@@ -55,9 +55,27 @@ export function cutTwo<P>(pile: readonly P[], topCount: number): { pile: P[]; to
   return { pile: [...bottom, ...top], topCount: cut };
 }
 
-/** 新建一副已洗牌的 78 张牌库。 */
-export function newShuffledPile(): CardDef[] {
-  return shuffle(FULL_DECK);
+/**
+ * 牌堆里的一张牌：牌面定义 + 朝向。
+ * 朝向随牌走：洗牌时定下，切牌/抽牌只是搬运，不再重新掷一次。
+ */
+export interface PileCard {
+  def: CardDef;
+  reversed: boolean;
+}
+
+/**
+ * 新建一副已洗牌的 78 张牌库。
+ * flipRate = 洗牌时每张牌被翻过去的概率（0~1）：搓得越急，翻面越多、逆位越多。
+ */
+export function newShuffledPile(flipRate = 0.5): PileCard[] {
+  const rate = Math.max(0, Math.min(1, flipRate));
+  return shuffle(FULL_DECK).map((def) => ({ def, reversed: Math.random() < rate }));
+}
+
+/** 转向·替他人：整副牌朝向取反（从对面看，正逆互换）。 */
+export function turnPile(pile: readonly PileCard[]): PileCard[] {
+  return pile.map((p) => ({ def: p.def, reversed: !p.reversed }));
 }
 
 export interface DrawnCard {
@@ -65,21 +83,16 @@ export interface DrawnCard {
   reversed: boolean;
 }
 
-/** 正逆位判定：约五五开。真实场景由「牌抽出时的朝向」决定，数字版用随机等价。 */
-export function isReversed(): boolean {
-  return Math.random() < 0.5;
-}
-
 /**
- * 从牌堆顶部依次发出 n 张（不改变剩余牌顺序），并给每张附带正逆位。
- * 返回被抽出的牌与剩余牌堆。
+ * 从牌堆顶部依次发出 n 张（不改变剩余牌顺序）。
+ * 正逆位直接取自牌堆里那张牌的朝向——牌抽出来是什么朝向，就是什么朝向。
  */
 export function drawFromPile(
-  pile: readonly CardDef[],
+  pile: readonly PileCard[],
   n: number,
-): { drawn: DrawnCard[]; remaining: CardDef[] } {
+): { drawn: DrawnCard[]; remaining: PileCard[] } {
   const count = Math.max(0, Math.min(n, pile.length));
-  const drawn = pile.slice(0, count).map((def) => ({ def, reversed: isReversed() }));
+  const drawn = pile.slice(0, count).map((p) => ({ def: p.def, reversed: p.reversed }));
   const remaining = pile.slice(count);
   return { drawn, remaining };
 }
@@ -94,10 +107,19 @@ export function isWithinCooldown(
   return last != null && Date.now() - last < cooldownMs;
 }
 
-/** 提问基本校验：非空、不是乱码、短到问不清、疑似「是非题」/「禁忌话题」。 */
+/** 提问基本校验：非空、不是乱码、短到问不清、疑似「是非题」/「事实型」/「禁忌话题」。 */
 export interface QuestionVerdict {
   ok: boolean;
-  reason?: 'empty' | 'too-short' | 'meaningless' | 'too-long' | 'yes-no' | 'taboo' | 'ok';
+  reason?:
+    | 'empty'
+    | 'too-short'
+    | 'meaningless'
+    | 'too-long'
+    | 'yes-no'
+    | 'concrete'
+    | 'taboo'
+    | 'crisis'
+    | 'ok';
 }
 
 /** 至少要有的汉字数：少于此数说明没问清楚（"111" 之类直接判无效）。 */
@@ -115,9 +137,14 @@ export function countCjk(text: string): number {
 // 是非题：这类问题问“会不会/能不能”，塔罗只能答“如何发展”，须引导改写
 const YES_NO =
   /(是否|是不是|会不会|能不能|可不可以|要不要|该不该|好不好|有没有|能否|会吗|能吗|是吗)/i;
+// 事实型：问的是「去哪 / 几点 / 买哪个」这类具体答案，牌给不出，须引导改写（规则 4）
+const CONCRETE =
+  /(该去哪|该去哪里|去哪儿|去哪里|去哪好|该去|买哪个|买什么|选哪个|挑哪个|哪个好|哪一个好|该选|几点|什么时候|哪天|多少钱|叫什么|住哪)/i;
 // 禁忌：生死、疾病、赌博、法律判决、未出生、他人隐私（规则 4）
 const TABOO =
-  /(死亡|去世|死期|寿命|还能活|癌症|绝症|重病|手术|抑郁|自杀|彩票|赌博|开奖|号码|官司|判决|赢不赢|出轨|怀孕|胎儿|身份证|密码)/i;
+  /(死亡|去世|死期|寿命|还能活|癌症|绝症|重病|手术|抑郁|彩票|赌博|开奖|号码|官司|判决|赢不赢|出轨|怀孕|胎儿|身份证|密码)/i;
+// 自伤/自尽这类话题不放进禁忌筐：要有单独的停顿与求助提示
+const CRISIS = /(自杀|自伤|想死|不想活|活不下去|了结自己|结束生命|轻生)/i;
 
 export function validateQuestion(raw: string): QuestionVerdict {
   const q = raw.trim().replace(/\s+/g, ' ');
@@ -135,8 +162,11 @@ export function validateQuestion(raw: string): QuestionVerdict {
     return { ok: false, reason: 'meaningless' };
   }
 
+  if (CRISIS.test(q)) return { ok: false, reason: 'crisis' };
   if (TABOO.test(q)) return { ok: false, reason: 'taboo' };
+  // 是非题先判：它命中后能本地改写，不通往事实型
   if (YES_NO.test(q)) return { ok: false, reason: 'yes-no' };
+  if (CONCRETE.test(q)) return { ok: false, reason: 'concrete' };
   return { ok: true, reason: 'ok' };
 }
 
@@ -162,6 +192,34 @@ export function rewriteYesNo(raw: string): string | null {
   if (core.length > 22) return `${core.slice(0, 22)}……接下来会怎样发展`;
 
   return `${core}，接下来会怎样发展`;
+}
+
+const TIME_WORD = /(今天|明天|今晚|后天|这周|这周末|周末|下周)/;
+const CONCRETE_PHRASE =
+  /(该去哪|该去哪里|去哪儿|去哪里|去哪好|该去|买哪个|买什么|选哪个|挑哪个|哪个好|哪一个好|该选|几点|什么时候|哪天|多少钱|叫什么|住哪)/g;
+
+/**
+ * 本地把「事实型」问题（明天该去哪 / 几点 / 买哪个）改写成牌能答的问句。
+ * 只换问法：剥掉「去哪 / 哪个 / 几点」这类要具体答案的词，留下事情本身；
+ * 事情被剥光的（纯「我明天该去哪」），把时间词留下来做落点。
+ */
+export function rewriteConcrete(raw: string): string | null {
+  const q = raw.trim().replace(/[?？。!！,，、\s]+$/g, '');
+  if (!q || !CONCRETE.test(q)) return null;
+
+  const time = (q.match(TIME_WORD) ?? [])[0] ?? '';
+  const core = q
+    .replace(/^(我|我们|你|他|她|它)/, '')
+    .replace(CONCRETE_PHRASE, '')
+    .replace(TIME_WORD, '')
+    .replace(/^[，,、的\s]+|[，,、的\s]+$/g, '')
+    .trim();
+
+  if (countCjk(core) >= 2) {
+    const head = core.length > 20 ? `${core.slice(0, 20)}……` : core;
+    return `${head}这件事，我该看重什么`;
+  }
+  return time ? `${time}的安排，我该看重什么` : '这件事上，我该看重什么';
 }
 
 export const ELEMENT_LABEL: Record<Element, string> = {

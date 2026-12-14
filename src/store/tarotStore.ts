@@ -32,6 +32,9 @@ interface TarotState {
   cutMode: 'two' | 'three';
   /** 替谁占卜：决定切牌后转向的方向（自己顺时针 / 他人逆时针）。 */
   readingFor: 'self' | 'other';
+  /** 洗牌这一步的用力程度（0~1）：搓得越急，翻面比例越高（逆位越多）。 */
+  shuffleStrength: number;
+  setShuffleStrength(strength: number): void;
 
   setPhase(phase: Phase): void;
   setRitualStep(step: RitualStep | null): void;
@@ -73,6 +76,8 @@ export const useTarotStore = create<TarotState>()((set, get) => ({
   reading: [],
   cutMode: 'two',
   readingFor: 'self',
+  shuffleStrength: 0.5,
+  setShuffleStrength: (shuffleStrength) => set({ shuffleStrength }),
 
   setPhase: (phase) => set({ phase }),
   setRitualStep: (ritualStep) => set({ ritualStep }),

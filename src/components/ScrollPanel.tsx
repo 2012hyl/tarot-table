@@ -6,6 +6,7 @@ import {
   isWithinCooldown,
   QUESTION_MAX_LEN,
   QUESTION_MIN_CJK,
+  rewriteConcrete,
   rewriteYesNo,
   validateQuestion,
 } from '../logic/deck';
@@ -18,18 +19,20 @@ const COOLDOWN_MS = 10 * 60 * 1000;
 const lastAsked: Record<string, number> = {};
 
 const VERDICT_TEXT: Record<string, string> = {
-  empty: '写下你要问的事——不必完美，先落在纸上。',
-  'too-short': '再多写几个字——具体一点，牌才答得清楚。',
-  meaningless: '这不像一个问题——写下你真正想弄明白的那件事。',
-  'too-long': '问题太长了，留一句最想知道的就好。',
-  'yes-no': '试着把「是不是」换成「会如何发展」，问题会更透亮。',
-  taboo: '生死、输赢与司法之事，塔罗不涉——请换一个更贴近心意的问题。',
+  empty: '再多写几个字。牌听不懂这么短的问。',
+  'too-short': '再多写几个字。牌听不懂这么短的问。',
+  meaningless: '这句不太像在问事。写一件你正在为难的事。',
+  'too-long': '一次问一件事。长的那个留给朋友听。',
+  'yes-no': '别问会不会——问它会怎么发展。',
+  concrete: '别问「去哪」「几点」「买哪个」——问这件事你该看重什么。',
+  taboo: '这件事塔罗不下判断。想继续，就只问你自己这一侧。',
+  crisis: '这句我先停一下。你现在需要的是能说话的人，不是牌。',
   cooldown: '同一件事，先让它沉淀——过一会儿再问，牌义才听得清。',
 };
 
 const WHO = [
-  { id: 'self' as const, label: '替自己', note: '牌 · 顺时针转正' },
-  { id: 'other' as const, label: '替他人', note: '牌 · 逆时针转正' },
+  { id: 'self' as const, label: '替自己', note: '顺转 · 牌面朝你' },
+  { id: 'other' as const, label: '替他人', note: '逆转 · 牌面朝对方' },
 ];
 
 /**
@@ -46,6 +49,7 @@ export function ScrollPanel(): JSX.Element | null {
   const [open, setOpen] = useState(false); // 卷轴是否展开
   const [value, setValue] = useState('');
   const [verdict, setVerdict] = useState<string | null>(null);
+  const [verdictReason, setVerdictReason] = useState<string | null>(null);
   const [sealing, setSealing] = useState(false);
   const [tips, setTips] = useState<string[]>([]);
   const [improving, setImproving] = useState(false);
@@ -100,7 +104,7 @@ export function ScrollPanel(): JSX.Element | null {
       setTips([]);
       return;
     }
-    const local = rewriteYesNo(text);
+    const local = rewriteYesNo(text) ?? rewriteConcrete(text);
     setTips(local ? [local] : []);
   }, [value, open]);
 
@@ -109,7 +113,7 @@ export function ScrollPanel(): JSX.Element | null {
     const key = value.trim();
     if (!key || improving) return;
     setImproving(true);
-    const local = rewriteYesNo(key);
+    const local = rewriteYesNo(key) ?? rewriteConcrete(key);
     void requestSuggestions(key).then((remote) => {
       const merged = [...(local ? [local] : []), ...remote].filter(
         (t, i, arr) => arr.indexOf(t) === i,
@@ -130,9 +134,15 @@ export function ScrollPanel(): JSX.Element | null {
     const v = validateQuestion(value);
     if (!v.ok) {
       setVerdict(VERDICT_TEXT[v.reason ?? 'empty']);
+      setVerdictReason(v.reason ?? 'empty');
+      // 自伤这类话题不给「换个问法」，只留下停顿和求助提示
+      if (v.reason === 'crisis') {
+        setTips([]);
+        return;
+      }
       // 问法有问题：先给本地改写，再让后端补一条更像人会问的
       const key = value.trim();
-      const local = rewriteYesNo(key);
+      const local = rewriteYesNo(key) ?? rewriteConcrete(key);
       setTips(local ? [local] : []);
       if (key.length >= 4 && !tipsCache.current.has(key)) {
         void requestSuggestions(key).then((remote) => {
@@ -148,11 +158,13 @@ export function ScrollPanel(): JSX.Element | null {
     const key = value.trim();
     if (isWithinCooldown(key, lastAsked, COOLDOWN_MS)) {
       setVerdict(VERDICT_TEXT.cooldown);
+      setVerdictReason('cooldown');
       return;
     }
     setTips([]);
     lastAsked[key] = Date.now();
     setVerdict(null);
+    setVerdictReason(null);
     // 落印的一瞬：印章压下 → 收卷
     setSealing(true);
     setQuestion(key);
@@ -199,9 +211,12 @@ export function ScrollPanel(): JSX.Element | null {
   const liveVerdict = value.trim() ? validateQuestion(value) : null;
   const liveMsg = liveVerdict && !liveVerdict.ok ? (VERDICT_TEXT[liveVerdict.reason ?? 'empty'] ?? null) : null;
   const shownVerdict = verdict ?? liveMsg;
+  const shownReason = verdict ? verdictReason : (liveVerdict && !liveVerdict.ok ? (liveVerdict.reason ?? null) : null);
+  const crisis = shownReason === 'crisis';
   // 问题本身合格、且当前没有建议时，才给「主动求建议」的入口
   const canImprove =
     !sealing &&
+    !crisis &&
     tips.length === 0 &&
     countCjk(value.trim()) >= QUESTION_MIN_CJK &&
     Boolean(liveVerdict?.ok);
@@ -257,6 +272,12 @@ export function ScrollPanel(): JSX.Element | null {
             {shownVerdict ?? '\u00a0'}
           </p>
 
+          {crisis && (
+            <p className={styles.crisisNote}>
+              如果你此刻有伤害自己的念头，请拨打 12356 心理援助热线，或立刻联系身边一个能陪你的人。
+            </p>
+          )}
+
           {canImprove && (
             <button
               type="button"
@@ -268,7 +289,7 @@ export function ScrollPanel(): JSX.Element | null {
             </button>
           )}
 
-          {tips.length > 0 && (
+          {tips.length > 0 && !crisis && (
             <div className={styles.tipsRow}>
               <span className={styles.tipsLabel}>换个问法</span>
               {tips.map((tip) => (
@@ -332,6 +353,7 @@ export function ScrollPanel(): JSX.Element | null {
           >
             {tutorialSeen ? '✦ 怎么玩' : '✦ 第一次来？怎么玩'}
           </button>
+          <p className={styles.footNote}>写了，落了印，就不再改。</p>
         </div>
 
         <div className={`${styles.rod} ${styles.rodBottom}`}>

@@ -739,3 +739,163 @@
   text-underline-offset: 3px;
   outline: none;
 }
+/* ── 手机竖屏重排：把「上下留白不均、字偏小、元素挤」一次处理掉 ── */
+@media (max-width: 640px) {
+  .scroll {
+    width: min(540px, 88vw);
+    height: clamp(356px, 50vh, 404px);
+  }
+
+  .paper {
+    justify-content: center;
+    padding: 6px 0;
+  }
+
+  .ornEng {
+    margin: 10px 0 2px;
+    font-size: 10.5px;
+    letter-spacing: 0.34em;
+  }
+
+  .ornZh {
+    font-size: 19px;
+    letter-spacing: 0.54em;
+    text-indent: 0.54em;
+  }
+
+  .rule {
+    width: 132px;
+    margin-top: 6px;
+  }
+
+  .lineWrap {
+    width: 84%;
+    margin-top: 10px;
+  }
+
+  .input {
+    margin-top: 0;
+    font-size: 18px;
+    letter-spacing: 0.06em;
+  }
+
+  .verdict {
+    margin: 6px 0 2px;
+    font-size: 12px;
+    line-height: 1.55;
+    padding: 0 10px;
+  }
+
+  .verdictEmpty {
+    margin: 4px 0 2px;
+    line-height: 1;
+  }
+
+  .whoRow {
+    width: 88%;
+    margin-top: 4px;
+    gap: 6px;
+  }
+
+  .sealRow {
+    margin-top: 8px;
+    gap: 2px;
+  }
+
+  .seal {
+    width: 58px;
+    height: 58px;
+    margin-top: 8px;
+  }
+
+  .sealGlyph {
+    font-size: 22px;
+  }
+
+  .sealHint {
+    font-size: 9.5px;
+    letter-spacing: 0.22em;
+  }
+
+  .howTo {
+    margin-top: 4px;
+    font-size: 10.5px;
+  }
+}
+/* ── 文案/排版：豆包给的竖屏一套数 ── */
+.crisisNote {
+  margin: 6px auto 0;
+  max-width: 88%;
+  font-size: 12px;
+  line-height: 1.7;
+  color: rgba(96, 44, 32, 0.82);
+  text-align: center;
+}
+
+.footNote {
+  margin: 14px 0 0;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: rgba(58, 42, 26, 0.28);
+}
+
+@media (max-width: 480px) {
+  .scroll {
+    width: calc(100vw - 28px);
+    height: min(72vh, 620px);
+  }
+  .paper {
+    padding: 34px 26px 54px;
+  }
+  .ornEng {
+    font-size: 11px;
+    letter-spacing: 4px;
+    margin: 0 0 6px;
+  }
+  .ornZh {
+    font-size: 30px;
+    letter-spacing: 6px;
+    margin: 0 0 18px;
+  }
+  .lineWrap {
+    margin-top: 0;
+  }
+  .input {
+    font-size: 17px;
+    line-height: 30px;
+  }
+  .input::placeholder {
+    font-size: 15px;
+    color: rgba(58, 42, 26, 0.45);
+  }
+  .whoRow {
+    margin-top: 28px;
+  }
+  .whoLabel {
+    font-size: 14px;
+  }
+  .whoChip {
+    height: 40px;
+    padding: 0 20px;
+    margin-right: 12px;
+    font-size: 13px;
+  }
+  .sealRow {
+    margin-top: 28px;
+  }
+  .seal {
+    width: 56px;
+    height: 56px;
+  }
+  .sealGlyph {
+    font-size: 22px;
+  }
+  .sealHint {
+    font-size: 12px;
+    letter-spacing: 3px;
+  }
+  .howTo {
+    margin-top: 14px;
+    font-size: 12px;
+  }
+}

@@ -129,7 +129,8 @@ export function ShuffleStage({
   done,
   transparent,
 }: {
-  done?: () => void;
+  /** done(strength)：洗牌结束，strength 0~1 是这轮搓洗的用力程度（决定翻面比例）。 */
+  done?: (strength: number) => void;
   transparent?: boolean;
 }): JSX.Element {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -142,9 +143,10 @@ export function ShuffleStage({
 
   const doneRef = useRef(done);
   doneRef.current = done;
+  const strengthRef = useRef(0);
   useEffect(() => {
     if (status === 'settled') {
-      const t = window.setTimeout(() => doneRef.current?.(), 750);
+      const t = window.setTimeout(() => doneRef.current?.(strengthRef.current), 750);
       return () => window.clearTimeout(t);
     }
     return undefined;
@@ -230,6 +232,8 @@ export function ShuffleStage({
       let pvy = 0;
       let lastT = performance.now();
       let gathering = false;
+      // 搓洗幅度累计：总滑过分米数 → 洗牌强度（0~1）
+      let travel = 0;
 
       const onDown = (e: PointerEvent): void => {
         const rect = app!.canvas.getBoundingClientRect();
@@ -261,6 +265,7 @@ export function ShuffleStage({
         pvy = (ny - py) / dt;
         pvx = Math.max(-1500, Math.min(1500, pvx));
         pvy = Math.max(-1500, Math.min(1500, pvy));
+        travel += Math.hypot(nx - px, ny - py);
         px = nx;
         py = ny;
 
@@ -396,6 +401,7 @@ export function ShuffleStage({
               sprites[i].y = cy;
             }
             gathering = false;
+            strengthRef.current = Math.max(0, Math.min(1, travel / 2400));
             applyStatus('settled');
           } else {
             applyStatus('gathering');

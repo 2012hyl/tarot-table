@@ -295,3 +295,17 @@
     letter-spacing: 0.1em;
   }
 }
+.helpLink {
+  margin-left: 10px;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-bottom: 1px solid rgba(201, 163, 107, 0.35);
+  font-family: inherit;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: rgba(201, 163, 107, 0.75);
+  cursor: pointer;
+  pointer-events: auto;
+}
+.helpLink:hover { color: #f0d9ae; }

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTarotStore } from '../store/tarotStore';
 import styles from './Hud.module.css';
 
@@ -28,6 +28,23 @@ export function Hud(): JSX.Element {
   const cutMode = useTarotStore((s) => s.cutMode);
   const setCutMode = useTarotStore((s) => s.setCutMode);
   const setTutorialOpen = useTarotStore((s) => s.setTutorialOpen);
+  const readingFor = useTarotStore((s) => s.readingFor);
+  // 头三个会话里，在切牌页给一个「不会？点这里看」的小入口
+  const [showHelp] = useState(() => {
+    try {
+      return Number(localStorage.getItem('tarot_visits') ?? '0') < 3;
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    try {
+      const n = Number(localStorage.getItem('tarot_visits') ?? '0');
+      localStorage.setItem('tarot_visits', String(n + 1));
+    } catch {
+      /* 隐私模式下忽略 */
+    }
+  }, []);
 
   const hand = useMemo(
     () => Object.values(cards).find((c) => c.revealed || c.state !== 'idle') ?? null,
@@ -35,11 +52,14 @@ export function Hud(): JSX.Element {
   );
 
   const GUIDE: Record<string, string> = {
-    shuffle: '在牌堆上左右快速扫动洗牌 —— 牌被甩开、互相避让、停手聚拢回叠',
-    cut: '按住牌堆向下拖开切牌（二分一刀 · 三分两刀）',
-    turn: '按住牌堆左右拖动转向 —— 松手后会自动转正',
-    draw: '拖起最上面的牌甩向中间 · 共 3 张',
-    done: '三张已揭示 · 解读',
+    shuffle: '搓得急，牌就翻得多。停手，它们自己会拢。',
+    cut: '按住牌堆向下拖开切牌（二分一刀两断 · 三分亲手三摞）',
+    turn:
+      readingFor === 'self'
+        ? '顺时针，把这一叠推向你这边。'
+        : '逆时针。牌要转到对面那个人手上。',
+    draw: '三张，你挑。手停在哪张，就是哪张。',
+    done: '牌已摆好，读的是你问的那件事。',
   };
   const stepText = ritualStep ? (GUIDE[ritualStep] ?? '') : '';
 
@@ -74,6 +94,15 @@ export function Hud(): JSX.Element {
           <div className={styles.handInfo}>
             <span className={styles.guide}>{stepText}</span>
             {question ? <span className={styles.handState}>所问 · {question}</span> : null}
+            {ritualStep === 'cut' && showHelp && (
+              <button
+                type="button"
+                className={styles.helpLink}
+                onClick={() => setTutorialOpen(true)}
+              >
+                不会？点这里看
+              </button>
+            )}
             {reading.length > 0 ? (
               <span className={styles.guideLine}>{reading.map((r) => `「${r}」`).join(' ')}</span>
             ) : null}

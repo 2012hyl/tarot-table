@@ -148,6 +148,10 @@ export class TarotCard extends Container {
   }
 
   /** 设定显示尺寸（响应式：旋转屏幕时由场景统一更新）。 */
+  /** 牌堆里只有最上面那张需要投影：78 张的阴影叠加会糊成一大块。 */
+  setShadowVisible(visible: boolean): void {
+    this.shadow.visible = visible;
+  }
   setDisplaySize(w: number, h: number): void {
     this.backSprite.width = w;
     this.backSprite.height = h;

@@ -280,3 +280,92 @@
     line-height: 1.9;
   }
 }
+/* ── 解读页：豆包给的层次与排版 ── */
+.whisperHintWrap {
+  margin: 6px 0 12px;
+}
+
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.skeleton span {
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    rgba(201, 163, 107, 0.06) 0%,
+    rgba(201, 163, 107, 0.2) 40%,
+    rgba(201, 163, 107, 0.06) 80%
+  );
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+.skeleton span:nth-child(2) { width: 86%; }
+.skeleton span:nth-child(3) { width: 62%; }
+
+@keyframes shimmer {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+
+.paraLabel {
+  display: inline-block;
+  margin-right: 10px;
+  font-size: 11px;
+  letter-spacing: 0.3em;
+  color: #c9a36b;
+}
+
+.disclaimerSub {
+  margin: 0 0 12px;
+  font-size: 11px;
+  line-height: 1.8;
+  color: rgba(201, 163, 107, 0.45);
+  text-align: center;
+}
+
+.footBar {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  gap: 40px;
+  height: 56px;
+  align-items: center;
+  background: linear-gradient(180deg, rgba(12, 9, 7, 0) 0%, rgba(12, 9, 7, 0.92) 40%);
+}
+
+.textBtn {
+  background: none;
+  border: 0;
+  padding: 6px 4px;
+  font-family: inherit;
+  font-size: 13px;
+  letter-spacing: 0.2em;
+  color: rgba(201, 163, 107, 0.82);
+  cursor: pointer;
+}
+.textBtn:hover { color: #f0d9ae; }
+
+@media (max-width: 640px) {
+  .doneGhost .done {
+    padding: 20px 16px 0;
+  }
+  .doneGhost .doneList li {
+    font-size: 15px;
+    margin-bottom: 6px;
+  }
+  .whisper {
+    font-size: 16px;
+    line-height: 1.85;
+    padding: 12px 2px 20px;
+  }
+  .whisper p {
+    margin-bottom: 16px;
+  }
+  .doneGhost .done .primaryBtn { display: none; }
+}

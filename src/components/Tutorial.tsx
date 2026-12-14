@@ -2,33 +2,30 @@ import { useEffect } from 'react';
 import { useTarotStore } from '../store/tarotStore';
 import styles from './Tutorial.module.css';
 
-const STEPS: { n: string; title: string; text: string }[] = [
-  { n: '一', title: '点烛', text: '光会自己聚拢，等它亮起来就好——不用按住什么。' },
+const STEPS: { n: string; title: string; text: string; key: string }[] = [
+  {
+    n: '一',
+    title: '点烛',
+    text: '光会自己聚拢，等它亮起来就好——不用按住什么。',
+    key: 'candle',
+  },
   {
     n: '二',
-    title: '设问',
+    title: '写问',
     text: '在羊皮纸上写一句「会如何发展」的问句。拿不准时，点输入框下面那行小字，会给你两三个更透亮的问法。',
+    key: 'question',
   },
   {
     n: '三',
-    title: '洗牌',
-    text: '手指在牌堆上左右快速扫动，牌会被拨开；停手片刻它们自会聚拢，然后按「结束 · 聚成一叠」。',
+    title: '洗、切、转',
+    text: '搓牌（搓得急，牌就翻得多）→ 按住牌堆向下拖开切牌 → 按住牌堆转一圈：替自己顺时针，替他人逆时针。',
+    key: 'table',
   },
   {
     n: '四',
-    title: '切牌',
-    text: '按住牌堆向下拖：二分切一刀，三分切两刀。切完逐摞点选，先点的那摞压在最上面。',
-  },
-  {
-    n: '五',
-    title: '转向',
-    text: '按住牌堆左右拖动：替自己顺时针、替他人逆时针。松手后它自己会转正，旋完就定下了朝向。',
-  },
-  { n: '六', title: '抽牌', text: '拖起最上面的牌，甩向中间，一共三张。' },
-  {
-    n: '七',
-    title: '解读',
-    text: '三张牌分别落在「过去 / 现在 / 未来」，解读会逐句给出。仅供自我梳理与娱乐，决定权在你。',
+    title: '挑三张',
+    text: '拖起最上面的牌，甩向中间，一共三张。三张牌落在过去 / 现在 / 未来，解读逐句给出；决定权在你。',
+    key: 'draw',
   },
 ];
 
@@ -39,6 +36,13 @@ const STEPS: { n: string; title: string; text: string }[] = [
 export function Tutorial(): JSX.Element | null {
   const open = useTarotStore((s) => s.tutorialOpen);
   const setOpen = useTarotStore((s) => s.setTutorialOpen);
+  const ritualStep = useTarotStore((s) => s.ritualStep);
+  const currentKey =
+    ritualStep === 'shuffle' || ritualStep === 'cut' || ritualStep === 'turn'
+      ? 'table'
+      : ritualStep === 'draw' || ritualStep === 'done'
+        ? 'draw'
+        : null;
 
   useEffect(() => {
     if (!open) return undefined;
@@ -48,6 +52,12 @@ export function Tutorial(): JSX.Element | null {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [open, setOpen]);
+
+  // 从牌桌点进来时，直接定位到当前正在做的那一步
+  useEffect(() => {
+    if (!open || !currentKey) return;
+    document.getElementById(`tut-${currentKey}`)?.scrollIntoView({ block: 'center' });
+  }, [open, currentKey]);
 
   if (!open) return null;
 
@@ -72,7 +82,11 @@ export function Tutorial(): JSX.Element | null {
 
         <ol className={styles.list}>
           {STEPS.map((s) => (
-            <li key={s.n} className={styles.step}>
+            <li
+              key={s.n}
+              id={`tut-${s.key}`}
+              className={`${styles.step} ${currentKey === s.key ? styles.stepCurrent : ''}`}
+            >
               <span className={styles.num}>{s.n}</span>
               <div className={styles.body}>
                 <span className={styles.stepTitle}>{s.title}</span>

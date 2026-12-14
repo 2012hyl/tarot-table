@@ -4,8 +4,10 @@
  * 目标：这个接口只给「深夜塔罗」这一个网页用，别人的脚本刷不了、刷多了也会被挡住。
  *   - 来源：Origin/Referer 必须在允许列表里；
  *   - 令牌：/api/session 用服务端密钥签发 20 分钟有效的签名，请求必须带上；
- *   - 限额：同一 IP 每 10 分钟 6 次、每天 30 次；全站每天 600 次封顶（成本闸门）。
- * 说明：这些手段挡的是「顺手刷」和「别人的页面借用」，不是对抗专业攻击者。
+ *   - 限额：解读与改写各自一个桶（互不占额度）；
+ *   - 埋点：logEvent 写 D1，没库就静默跳过，不影响主流程。
+ * 说明：这些手段挡的是「顺手刷」和「别人的页面借用」，不是对抗专业攻击者；
+ * 所以每个花钱的接口都必须自己有桶——Origin 头是客户端自报的，不可当凭证。
  */
 
 export interface Env {
@@ -13,7 +15,7 @@ export interface Env {
   DEEPSEEK_MODEL?: string;
   DEEPSEEK_BASE?: string;
   TAROT_SESSION_SECRET?: string;
-  /** 计数用 D1（强一致，原子自增）；没有时退回 KV（最终一致，够用但会漏）。 */
+  /** 计数、埋点用 D1（强一致，原子自增）；没有时计数退回 KV，埋点直接丢掉。 */
   TAROT_DB?: D1Like;
   TAROT_KV?: KvLike;
   /** 逗号分隔，额外的允许来源（预览域名等）。 */
@@ -43,12 +45,21 @@ const SITE_ORIGINS = [
 
 const TOKEN_TTL_MS = 20 * 60 * 1000;
 
-const PER_IP_WINDOW_LIMIT = 6; // 10 分钟内最多几次
-const PER_IP_DAY_LIMIT = 30; // 一天最多几次
-const GLOBAL_DAY_LIMIT = 600; // 全站一天总闸门
-
 const WINDOW_SECONDS = 600;
 const DAY_SECONDS = 86_400;
+
+/** 一个接口的额度：prefix 区分桶，window 是十分钟窗口，day 是单 IP 日上限，global 是全站日闸门。 */
+export interface LimitRule {
+  prefix: string;
+  window: number;
+  day: number;
+  global: number;
+}
+
+/** 解读：贵、慢、用户真在看。 */
+export const READING_LIMITS: LimitRule = { prefix: 'r', window: 6, day: 30, global: 600 };
+/** 改写：也花 token，但一次只吐两行；额度给宽些，否则改两次问法就没额度了。 */
+export const REFINE_LIMITS: LimitRule = { prefix: 'f', window: 20, day: 100, global: 2000 };
 
 export function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
@@ -197,31 +208,35 @@ async function hit(db: D1Like, key: string, exp: number): Promise<number> {
   return Number(row?.n ?? 1);
 }
 
-/** 按 IP 的十分钟窗口 + 日限额，再叠一层全站日闸门。 */
-export async function checkLimits(request: Request, env: Env): Promise<LimitResult> {
+/** 按 IP 的十分钟窗口 + 日限额，再叠一层全站日闸门。不同 rule 之间互不干扰。 */
+export async function checkLimits(
+  request: Request,
+  env: Env,
+  rule: LimitRule = READING_LIMITS,
+): Promise<LimitResult> {
   const ip = request.headers.get('cf-connecting-ip') || 'unknown';
   const now = Date.now();
   const day = new Date(now).toISOString().slice(0, 10);
   const bucket = Math.floor(now / (WINDOW_SECONDS * 1000));
 
   const keys = {
-    window: { k: `w:${ip}:${bucket}`, exp: now + (WINDOW_SECONDS + 60) * 1000 },
-    ipDay: { k: `d:${ip}:${day}`, exp: now + DAY_SECONDS * 1000 },
-    global: { k: `g:${day}`, exp: now + DAY_SECONDS * 1000 },
+    window: { k: `${rule.prefix}:w:${ip}:${bucket}`, exp: now + (WINDOW_SECONDS + 60) * 1000 },
+    ipDay: { k: `${rule.prefix}:d:${ip}:${day}`, exp: now + DAY_SECONDS * 1000 },
+    global: { k: `${rule.prefix}:g:${day}`, exp: now + DAY_SECONDS * 1000 },
   };
 
   if (env.TAROT_DB) {
     try {
       const windowCount = await hit(env.TAROT_DB, keys.window.k, keys.window.exp);
-      if (windowCount > PER_IP_WINDOW_LIMIT) {
+      if (windowCount > rule.window) {
         return { ok: false, reason: '这个地址问得太急了，十分钟后再来。', retryAfter: WINDOW_SECONDS };
       }
       const dayCount = await hit(env.TAROT_DB, keys.ipDay.k, keys.ipDay.exp);
-      if (dayCount > PER_IP_DAY_LIMIT) {
-        return { ok: false, reason: '今天已经问到 30 次了，明天再坐回牌桌吧。', retryAfter: 3600 };
+      if (dayCount > rule.day) {
+        return { ok: false, reason: `今天已经问到 ${rule.day} 次了，明天再坐回牌桌吧。`, retryAfter: 3600 };
       }
       const globalCount = await hit(env.TAROT_DB, keys.global.k, keys.global.exp);
-      if (globalCount > GLOBAL_DAY_LIMIT) {
+      if (globalCount > rule.global) {
         return { ok: false, reason: '今晚牌桌太挤了，明天再来。', retryAfter: 3600 };
       }
       return { ok: true };
@@ -235,15 +250,15 @@ export async function checkLimits(request: Request, env: Env): Promise<LimitResu
   if (!env.TAROT_KV) return { ok: true }; // 本地联调没有存储，先放行
 
   const windowCount = await bump(env.TAROT_KV, keys.window.k, WINDOW_SECONDS + 60);
-  if (windowCount > PER_IP_WINDOW_LIMIT) {
+  if (windowCount > rule.window) {
     return { ok: false, reason: '这个地址问得太急了，十分钟后再来。', retryAfter: WINDOW_SECONDS };
   }
   const dayCount = await bump(env.TAROT_KV, keys.ipDay.k, DAY_SECONDS);
-  if (dayCount > PER_IP_DAY_LIMIT) {
-    return { ok: false, reason: '今天已经问到 30 次了，明天再坐回牌桌吧。', retryAfter: 3600 };
+  if (dayCount > rule.day) {
+    return { ok: false, reason: `今天已经问到 ${rule.day} 次了，明天再坐回牌桌吧。`, retryAfter: 3600 };
   }
   const globalCount = await bump(env.TAROT_KV, keys.global.k, DAY_SECONDS);
-  if (globalCount > GLOBAL_DAY_LIMIT) {
+  if (globalCount > rule.global) {
     return { ok: false, reason: '今晚牌桌太挤了，明天再来。', retryAfter: 3600 };
   }
   return { ok: true };
@@ -271,7 +286,7 @@ export async function guard(
     };
   }
 
-  const limit = await checkLimits(request, env);
+  const limit = await checkLimits(request, env, READING_LIMITS);
   if (!limit.ok) {
     return {
       ok: false,
@@ -287,13 +302,13 @@ export async function guard(
 }
 
 /**
- * 只校验来源与令牌，**不占限额**。
- * 给 /api/refine 这类「改写建议」的轻接口用：它不花解读额度，
- * 否则用户改两次问法就把 6 次/10 分钟的解读额度吃光了。
+ * 只校验来源与令牌的轻接口。
+ * 传了 rule 就按该接口自己的额度计数（不复用解读的桶）；不传则完全不计。
  */
 export async function guardLight(
   request: Request,
   env: Env,
+  rule?: LimitRule,
 ): Promise<{ ok: true } | { ok: false; response: Response }> {
   const origin = callerOrigin(request);
   const cors = corsFor(request, env);
@@ -312,5 +327,56 @@ export async function guardLight(
     };
   }
 
+  if (rule) {
+    const limit = await checkLimits(request, env, rule);
+    if (!limit.ok) {
+      return {
+        ok: false,
+        response: json(
+          { ok: false, error: limit.reason, code: 'rate' },
+          429,
+          { ...cors, 'retry-after': String(limit.retryAfter ?? 600) },
+        ),
+      };
+    }
+  }
+
   return { ok: true };
+}
+
+let eventsReady = false;
+
+export interface EventFields {
+  step?: string;
+  result?: string;
+  reason?: string;
+}
+
+/**
+ * 埋点：写 D1 的 events 表。
+ * 不存任何用户输入，只存「发生了什么」。写失败一律吞掉，绝不因为埋点拖垮请求。
+ */
+export async function logEvent(env: Env, name: string, fields: EventFields = {}): Promise<void> {
+  if (!env.TAROT_DB) return;
+  try {
+    if (!eventsReady) {
+      await env.TAROT_DB.prepare(
+        'CREATE TABLE IF NOT EXISTS events (id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, name TEXT NOT NULL, step TEXT, result TEXT, reason TEXT)',
+      ).run();
+      eventsReady = true;
+    }
+    await env.TAROT_DB.prepare(
+      'INSERT INTO events (ts, name, step, result, reason) VALUES (?, ?, ?, ?, ?)',
+    )
+      .bind(
+        Date.now(),
+        name.slice(0, 40),
+        fields.step?.slice(0, 40) ?? null,
+        fields.result?.slice(0, 40) ?? null,
+        fields.reason?.slice(0, 40) ?? null,
+      )
+      .run();
+  } catch (err) {
+    console.error('[event] 写入失败：', err);
+  }
 }
