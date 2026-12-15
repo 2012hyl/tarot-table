@@ -121,6 +121,8 @@ interface Body {
   vy: number;
   hx: number;
   hy: number;
+  rot: number;
+  rv: number;
 }
 
 type Status = 'idle' | 'shuffling' | 'gathering' | 'settled';
@@ -212,7 +214,7 @@ export function ShuffleStage({
         // 仅 ±1px 的微观错位（视觉上仍是一叠）
         const hx = cx + Math.sin(i * 1.31) * 1.4;
         const hy = cy + Math.cos(i * 0.71) * 1.3;
-        bodies.push({ x: hx, y: hy, vx: 0, vy: 0, hx, hy });
+        bodies.push({ x: hx, y: hy, vx: 0, vy: 0, hx, hy, rot: 0, rv: 0 });
         const s = new Sprite(back);
         s.anchor.set(0.5);
         s.width = CARD_W;
@@ -231,7 +233,9 @@ export function ShuffleStage({
       let pvx = 0;
       let pvy = 0;
       let lastT = performance.now();
+      let lastMoveAt = 0;
       let gathering = false;
+      let releaseAt = 0;
       // 搓洗幅度累计：总滑过分米数 → 洗牌强度（0~1）
       let travel = 0;
 
@@ -245,6 +249,8 @@ export function ShuffleStage({
         dragging = true;
         gathering = false;
         lastT = performance.now();
+        lastMoveAt = lastT;
+        cv.style.cursor = 'grabbing';
         try {
           app!.canvas.setPointerCapture(e.pointerId);
         } catch {
@@ -259,45 +265,29 @@ export function ShuffleStage({
         const now = performance.now();
         const dt = Math.max((now - lastT) / 1000, 0.001);
         lastT = now;
+        lastMoveAt = now;
         const nx = (e.clientX - rect.left) * scaleX;
         const ny = (e.clientY - rect.top) * scaleX;
-        pvx = (nx - px) / dt;
-        pvy = (ny - py) / dt;
-        pvx = Math.max(-1500, Math.min(1500, pvx));
-        pvy = Math.max(-1500, Math.min(1500, pvy));
+        pvx = Math.max(-1400, Math.min(1400, (nx - px) / dt));
+        pvy = Math.max(-1400, Math.min(1400, (ny - py) / dt));
         travel += Math.hypot(nx - px, ny - py);
         px = nx;
         py = ny;
 
         applyStatus('shuffling');
-        for (let i = 0; i < N; i++) {
-          const b = bodies[i];
-          const dx = b.x - px;
-          const dy = b.y - py;
-          const d = Math.hypot(dx, dy);
-          if (d < 130 && d > 0.001) {
-            const fall = 1 - d / 130;
-            // 拨开力放缓：径向小一些、跟手比例低一些，牌不会一下散满整屏
-            const radial = 110 * fall;
-            b.vx += (dx / d) * radial + pvx * 0.09 * fall;
-            b.vy += (dy / d) * radial + pvy * 0.09 * fall;
-            // 总速度上限，避免瞬爆
-            const sp = Math.hypot(b.vx, b.vy);
-            if (sp > 300) {
-              const scale = 300 / sp;
-              b.vx *= scale;
-              b.vy *= scale;
-            }
-          }
-        }
+        // 施力在固定子步里逐帧做，这里只记录指针位置与速度
       };
 
       const onUp = (): void => {
         dragging = false;
         pvx = 0;
         pvy = 0;
+        cv.style.cursor = 'grab';
         // 松手即进入收敛（前提：确实洗过）
-        if (statusRef.current === 'shuffling') gathering = true;
+        if (statusRef.current === 'shuffling') {
+          gathering = true;
+          releaseAt = performance.now();
+        }
       };
 
       const cv = app.canvas;
@@ -308,97 +298,107 @@ export function ShuffleStage({
       cv.style.touchAction = 'none';
       cv.style.cursor = 'grab';
 
-      app.ticker.add((ticker) => {
-        const dt = Math.min(ticker.deltaMS / 1000, 0.05);
+      // 固定子步：帧率高低都走同一套物理，观感更稳
+      const STEP = 1 / 120;
+      let acc = 0;
+      let smVx = 0;
+      let smVy = 0;
 
-        // 两两斥力：仅在「快速运动」时生效（避免静止时把叠好的牌撑开）
-        for (let i = 0; i < N; i++) {
-          for (let j = i + 1; j < N; j++) {
+      const stepPhysics = (dt: number): void => {
+        const now = performance.now();
+        // 指针速度低通，事件间隔的抖动不直接打进牌里
+        smVx += (pvx - smVx) * Math.min(1, dt * 14);
+        smVy += (pvy - smVy) * Math.min(1, dt * 14);
+        const activePointer = dragging && now - lastMoveAt < 180;
+        const gatherNow = gathering && !dragging && now - releaseAt > 130;
+
+        // 指针搅动：逐帧持续施力，不依赖 pointermove 事件频率
+        if (activePointer) {
+          for (let i = 0; i < N; i += 1) {
+            const b = bodies[i];
+            const dx = b.x - px;
+            const dy = b.y - py;
+            const d = Math.hypot(dx, dy);
+            const R = 132;
+            if (d >= R || d < 0.001) continue;
+            const k = (1 - d / R) ** 2;
+            b.vx += ((dx / d) * 260 * k + smVx * 0.16 * k) * dt;
+            b.vy += ((dy / d) * 260 * k + smVy * 0.16 * k) * dt;
+          }
+        }
+
+        // 牌与牌：软斥力，只推开、不瞬移
+        for (let i = 0; i < N; i += 1) {
+          for (let j = i + 1; j < N; j += 1) {
             const a = bodies[i];
             const b = bodies[j];
-            const spd = Math.hypot(a.vx, a.vy) + Math.hypot(b.vx, b.vy);
-            if (spd < 180) continue;
             const dx = b.x - a.x;
             const dy = b.y - a.y;
             const d = Math.hypot(dx, dy);
-            const min = CARD_W * 0.8;
-            if (d < min && d > 0.001) {
-              const overlap = (min - d) / 2;
-              const nx = dx / d;
-              const ny = dy / d;
-              a.x -= nx * overlap;
-              a.y -= ny * overlap;
-              b.x += nx * overlap;
-              b.y += ny * overlap;
-            }
+            const minD = CARD_W * 0.72;
+            if (d >= minD || d <= 0.001) continue;
+            const push = ((minD - d) / minD) ** 2 * 520 * dt;
+            const ax = (dx / d) * push;
+            const ay = (dy / d) * push;
+            a.vx -= ax;
+            a.vy -= ay;
+            b.vx += ax;
+            b.vy += ay;
           }
         }
 
-        // 点了「结束」且未在拖拽 → 进入收敛
-        if (endRef.current && !dragging) gathering = true;
-
+        const limX = Math.min(W * 0.28, 250);
+        const limY = Math.min(H * 0.18, 170);
         let maxSpeed = 0;
         let maxHome = 0;
-        for (let i = 0; i < N; i++) {
+        for (let i = 0; i < N; i += 1) {
           const b = bodies[i];
-
-          if (!dragging && gathering) {
-            // 收敛模式：无条件弹回堆心（不设速度阈值，必定聚成叠）
-            const k = 16;
-            const c = 9;
-            b.vx += (b.hx - b.x) * k * dt - b.vx * c * dt;
-            b.vy += (b.hy - b.y) * k * dt - b.vy * c * dt;
+          if (gatherNow) {
+            // 临界阻尼弹簧：无过冲、不瞬移
+            const k = 24;
+            const c = 9.8;
+            b.vx += ((b.hx - b.x) * k - b.vx * c) * dt;
+            b.vy += ((b.hy - b.y) * k - b.vy * c) * dt;
+          } else {
+            const damp = Math.exp(-1.9 * dt);
+            b.vx *= damp;
+            b.vy *= damp;
           }
 
-          // 阻尼
-          const damp = Math.exp(-2.4 * dt);
-          b.vx *= damp;
-          b.vy *= damp;
+          // 软边界：越界只给回推力，不硬夹位置
+          if (b.x < cx - limX) b.vx += (cx - limX - b.x) * 40 * dt;
+          if (b.x > cx + limX) b.vx += (cx + limX - b.x) * 40 * dt;
+          if (b.y < cy - limY) b.vy += (cy - limY - b.y) * 40 * dt;
+          if (b.y > cy + limY) b.vy += (cy + limY - b.y) * 40 * dt;
 
-          // 边界软反弹：只在堆心周围的「桌面区域」内活动，避免散满整屏显得乱
-          const limX = Math.min(W * 0.26, 240);
-          const limY = Math.min(H * 0.17, 160);
-          if (b.x < cx - limX) {
-            b.x = cx - limX;
-            b.vx = Math.abs(b.vx) * 0.5;
+          const sp = Math.hypot(b.vx, b.vy);
+          if (sp > 420) {
+            b.vx *= 420 / sp;
+            b.vy *= 420 / sp;
           }
-          if (b.x > cx + limX) {
-            b.x = cx + limX;
-            b.vx = -Math.abs(b.vx) * 0.5;
-          }
-          if (b.y < cy - limY) {
-            b.y = cy - limY;
-            b.vy = Math.abs(b.vy) * 0.5;
-          }
-          if (b.y > cy + limY) {
-            b.y = cy + limY;
-            b.vy = -Math.abs(b.vy) * 0.5;
-          }
-
           b.x += b.vx * dt;
           b.y += b.vy * dt;
 
-          maxSpeed = Math.max(maxSpeed, Math.hypot(b.vx, b.vy));
-          maxHome = Math.max(maxHome, Math.hypot(b.hx - b.x, b.hy - b.y));
+          // 轻微随速度倾斜，让牌像被推着走
+          const targetRot = gatherNow ? 0 : Math.max(-0.28, Math.min(0.28, b.vx * 0.0008));
+          b.rv += ((targetRot - b.rot) * 90 - b.rv * 12) * dt;
+          b.rot += b.rv * dt;
 
-          const s = sprites[i];
-          s.x = b.x;
-          s.y = b.y;
+          maxSpeed = Math.max(maxSpeed, sp);
+          maxHome = Math.max(maxHome, Math.hypot(b.hx - b.x, b.hy - b.y));
         }
 
-        // 收敛完成：叠成一叠（中心完全重合、速度清零）
-        if (!dragging && gathering) {
-          if (maxHome < 2 || maxSpeed < 4) {
-            for (let i = 0; i < N; i++) {
+        // 收敛：到位且停稳才收束，不会半途突兀跳回
+        if (gatherNow) {
+          if (maxHome < 1.2 && maxSpeed < 40) {
+            for (let i = 0; i < N; i += 1) {
               const b = bodies[i];
-              b.x = cx;
-              b.y = cy;
+              b.x = b.hx;
+              b.y = b.hy;
               b.vx = 0;
               b.vy = 0;
-              b.hx = cx;
-              b.hy = cy;
-              sprites[i].x = cx;
-              sprites[i].y = cy;
+              b.rot = 0;
+              b.rv = 0;
             }
             gathering = false;
             strengthRef.current = Math.max(0, Math.min(1, travel / 2400));
@@ -406,6 +406,29 @@ export function ShuffleStage({
           } else {
             applyStatus('gathering');
           }
+        }
+      };
+
+      app.ticker.add((ticker) => {
+        // 点了「结束」且未在拖拽 → 进入收敛
+        if (endRef.current && !dragging && !gathering && statusRef.current !== 'settled') {
+          gathering = true;
+          releaseAt = performance.now();
+        }
+        acc += Math.min(ticker.deltaMS / 1000, 0.05);
+        let steps = 0;
+        while (acc >= STEP && steps < 5) {
+          stepPhysics(STEP);
+          acc -= STEP;
+          steps += 1;
+        }
+        for (let i = 0; i < N; i += 1) {
+          const b = bodies[i];
+          const s = sprites[i];
+          s.x = b.x;
+          s.y = b.y;
+          s.rotation = b.rot;
+          s.zIndex = 1 + b.y;
         }
       });
     })();
