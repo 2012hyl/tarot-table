@@ -18,6 +18,16 @@ import './ritual-ui.css';
 
 const SLOT_NAMES = ['过去', '现在', '未来'];
 
+/** 「权杖王后（逆位）」→「过去 · 权杖王后 逆位」；牌名小标由前端按数据配，不让模型生成。 */
+function cardLabel(index: number, labels: string[]): string | null {
+  const raw = labels[index];
+  if (!raw) return null;
+  const m = /^(.*?)[（(]\s*(正位|逆位)\s*[）)]/.exec(raw);
+  const name = (m ? m[1] : raw).trim();
+  const orient = m ? ` ${m[2]}` : '';
+  return `${SLOT_NAMES[index] ?? ''} · ${name}${orient}`.trim();
+}
+
 type Whisper =
   | { status: 'idle' | 'loading'; text: string }
   | { status: 'ok'; text: string }
@@ -126,26 +136,59 @@ export function RitualFlow(): JSX.Element | null {
           </p>
         )}
 
-        {whisper.status === 'ok' && (
-          <div className={styles.whisper}>
-            {whisper.text
-              .split(/\n{2,}/)
-              .filter((p) => p.trim().length > 0)
-              .map((para, i) => {
-                const m = /^([^：:]{1,14})[：:]\s*(.*)$/.exec(para.trim());
-                if (!m) return <p key={i}>{para}</p>;
-                const [, label, body] = m;
-                // 牌名已在顶部小牌里出现过，正文不再重复；其余标签（合起来看 / 礼物）单独成小标
-                if (/（(过去|现在|未来)）/.test(label)) return <p key={i}>{body}</p>;
-                return (
-                  <p key={i}>
-                    <span className={styles.paraLabel}>{label}</span>
-                    {body}
-                  </p>
-                );
+        {whisper.status === 'ok' && (() => {
+          const paras = whisper.text
+            .split(/\n{2,}/)
+            .map((p) => p.trim())
+            .filter((p) => p.length > 0);
+          const LABEL_RE = /^([^：:]{1,14})[：:]\s*(.*)$/;
+          const POS_RE = /（(过去|现在|未来)）/;
+          // 只有「合起来看：」「礼物：」这类段首标签单独成小标；牌段 = 其余所有段
+          const isSection = (t: string): string | null => {
+            const m = LABEL_RE.exec(t);
+            if (m && !POS_RE.test(m[1]) && /^(合起来看|礼物)$/.test(m[1])) return m[1];
+            return null;
+          };
+          const cardParas: number[] = [];
+          paras.forEach((t, i) => {
+            if (!isSection(t)) cardParas.push(i);
+          });
+          const n = Math.min(reading.length, cardParas.length);
+          const cardOf = new Map<number, number>();
+          const offset = cardParas.length - n; // 开头若多出一段总起，就把小标对齐到后面的牌段
+          for (let k = 0; k < n; k += 1) cardOf.set(cardParas[offset + k], k);
+
+          return (
+            <div className={styles.whisper}>
+              {paras.map((t, i) => {
+                const cardIdx = cardOf.get(i);
+                if (cardIdx != null) {
+                  const card = cardLabel(cardIdx, reading);
+                  const m = LABEL_RE.exec(t);
+                  // 旧式「牌名（过去）：正文」只留正文；其余牌段整段保留
+                  const body = m && POS_RE.test(m[1]) ? m[2] : t;
+                  return (
+                    <p key={i}>
+                      {card ? <span className={styles.cardLabel}>{card}</span> : null}
+                      {body}
+                    </p>
+                  );
+                }
+                const section = isSection(t);
+                if (section) {
+                  const m = LABEL_RE.exec(t);
+                  return (
+                    <p key={i}>
+                      <span className={styles.paraLabel}>{section}</span>
+                      {m ? m[2] : t}
+                    </p>
+                  );
+                }
+                return <p key={i}>{t}</p>;
               })}
-          </div>
-        )}
+            </div>
+          );
+        })()}
 
         <p className={styles.disclaimer}>这局到此 · 决定权在你</p>
         <p className={styles.disclaimerSub}>

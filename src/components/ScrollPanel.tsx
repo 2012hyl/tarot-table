@@ -24,6 +24,7 @@ const VERDICT_TEXT: Record<string, string> = {
   meaningless: '这句不太像在问事。写一件你正在为难的事。',
   'too-long': '一次问一件事。长的那个留给朋友听。',
   'yes-no': '别问会不会——问它会怎么发展。',
+  'yes-no-alt': '别问好还是坏——问它说明了什么。',
   concrete: '别问「去哪」「几点」「买哪个」——问这件事你该看重什么。',
   taboo: '这件事塔罗不下判断。想继续，就只问你自己这一侧。',
   crisis: '这句我先停一下。你现在需要的是能说话的人，不是牌。',
@@ -52,6 +53,7 @@ export function ScrollPanel(): JSX.Element | null {
   const [verdictReason, setVerdictReason] = useState<string | null>(null);
   const [sealing, setSealing] = useState(false);
   const [tips, setTips] = useState<string[]>([]);
+  const [notice, setNotice] = useState<string | null>(null);
   const [improving, setImproving] = useState(false);
   const setTutorialOpen = useTarotStore((s) => s.setTutorialOpen);
   const [tutorialSeen, setTutorialSeen] = useState(() => {
@@ -95,6 +97,7 @@ export function ScrollPanel(): JSX.Element | null {
   useEffect(() => {
     if (!open) return;
     setHintText(HINT_DEFAULT);
+    setNotice(null);
     const text = value.trim();
     if (countCjk(text) < QUESTION_MIN_CJK) {
       setTips([]);
@@ -119,10 +122,13 @@ export function ScrollPanel(): JSX.Element | null {
         (t, i, arr) => arr.indexOf(t) === i,
       );
       if (merged.length === 0) {
-        setHintText('暂时没有更好的问法');
+        // 原句已经够清楚：不给建议条，只留一行
+        setHintText(HINT_DEFAULT);
+        setNotice('这句已经够清楚了，直接落印。');
         setTips([]);
       } else {
         setHintText(HINT_DEFAULT);
+        setNotice(null);
         setTips(merged.slice(0, 3));
       }
       setImproving(false);
@@ -150,7 +156,13 @@ export function ScrollPanel(): JSX.Element | null {
           const merged = [...(local ? [local] : []), ...remote].filter(
             (t, i, arr) => arr.indexOf(t) === i,
           );
-          setTips(merged.slice(0, 2));
+          if (merged.length === 0) {
+            setNotice('这句已经够清楚了，直接落印。');
+            setTips([]);
+          } else {
+            setNotice(null);
+            setTips(merged.slice(0, 2));
+          }
         });
       }
       return;
@@ -213,13 +225,18 @@ export function ScrollPanel(): JSX.Element | null {
   const shownVerdict = verdict ?? liveMsg;
   const shownReason = verdict ? verdictReason : (liveVerdict && !liveVerdict.ok ? (liveVerdict.reason ?? null) : null);
   const crisis = shownReason === 'crisis';
-  // 问题本身合格、且当前没有建议时，才给「主动求建议」的入口
+  // 问题合格（或只是问法要改，不是禁忌/自伤）、且当前没有建议时，才给「主动求建议」的入口
   const canImprove =
     !sealing &&
     !crisis &&
     tips.length === 0 &&
     countCjk(value.trim()) >= QUESTION_MIN_CJK &&
-    Boolean(liveVerdict?.ok);
+    Boolean(
+      liveVerdict?.ok ||
+        liveVerdict?.reason === 'yes-no' ||
+        liveVerdict?.reason === 'yes-no-alt' ||
+        liveVerdict?.reason === 'concrete',
+    );
 
   return (
     <div className={styles.wrap}>
@@ -301,6 +318,7 @@ export function ScrollPanel(): JSX.Element | null {
                     setValue(tip);
                     setVerdict(null);
                     setTips([]);
+                    setNotice(null);
                   }}
                 >
                   {tip}
@@ -308,6 +326,8 @@ export function ScrollPanel(): JSX.Element | null {
               ))}
             </div>
           )}
+
+          {notice && !crisis && <p className={styles.noTips}>{notice}</p>}
 
           <div className={styles.whoRow} role="group" aria-label="替谁占卜">
             <span className={styles.whoLabel}>替谁</span>

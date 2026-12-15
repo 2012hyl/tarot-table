@@ -689,6 +689,18 @@
     height: clamp(340px, 62vh, 480px);
   }
 }
+
+/* 原句已经够清楚：不给建议条，只留一行 */
+.noTips {
+  margin: -6px 0 2px;
+  padding: 0 8px;
+  text-align: center;
+  font-family: var(--font-zh);
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  color: #7a5a2e;
+  opacity: 0.85;
+}
 /* 主动求建议：「✦ 问题这样问说不定更好 ✦」 */
 .improveHint {
   margin: -4px 0 4px;

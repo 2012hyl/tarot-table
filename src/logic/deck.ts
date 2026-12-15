@@ -116,6 +116,7 @@ export interface QuestionVerdict {
     | 'meaningless'
     | 'too-long'
     | 'yes-no'
+    | 'yes-no-alt'
     | 'concrete'
     | 'taboo'
     | 'crisis'
@@ -135,8 +136,11 @@ export function countCjk(text: string): number {
 }
 
 // 是非题：这类问题问“会不会/能不能”，塔罗只能答“如何发展”，须引导改写
-const YES_NO =
+const YES_NO_CORE =
   /(是否|是不是|会不会|能不能|可不可以|要不要|该不该|好不好|有没有|能否|会吗|能吗|是吗)/i;
+// 二选一的评判（好还是坏 / 是A还是B）：要的是裁决，同样要改问法；提示语用另一句
+const YES_NO_ALT = /(是.{1,8}还是|好还是坏|行还是不行)/i;
+const YES_NO = new RegExp(`${YES_NO_CORE.source}|${YES_NO_ALT.source}`, 'i');
 // 事实型：问的是「去哪 / 几点 / 买哪个」这类具体答案，牌给不出，须引导改写（规则 4）
 const CONCRETE =
   /(该去哪|该去哪里|去哪儿|去哪里|去哪好|该去|买哪个|买什么|选哪个|挑哪个|哪个好|哪一个好|该选|几点|什么时候|哪天|多少钱|叫什么|住哪)/i;
@@ -164,6 +168,8 @@ export function validateQuestion(raw: string): QuestionVerdict {
 
   if (CRISIS.test(q)) return { ok: false, reason: 'crisis' };
   if (TABOO.test(q)) return { ok: false, reason: 'taboo' };
+  // 二选一评判（好还是坏 / 是A还是B）单独给理由，提示语不同
+  if (YES_NO_ALT.test(q)) return { ok: false, reason: 'yes-no-alt' };
   // 是非题先判：它命中后能本地改写，不通往事实型
   if (YES_NO.test(q)) return { ok: false, reason: 'yes-no' };
   if (CONCRETE.test(q)) return { ok: false, reason: 'concrete' };
@@ -177,7 +183,8 @@ export function validateQuestion(raw: string): QuestionVerdict {
 export function rewriteYesNo(raw: string): string | null {
   const q = raw.trim().replace(/[?？。!！,，、\s]+$/g, '');
   if (!q) return null;
-  if (!YES_NO.test(q)) return null;
+  // 只接经典的是非结构；「A 还是 B」这类裁决题交给后端模型改，本地硬套模板会改歪
+  if (!YES_NO_CORE.test(q)) return null;
 
   // 「我要不要离职」→ 去掉主语与助动词，留下事情本身
   const core = q
