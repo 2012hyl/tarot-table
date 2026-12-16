@@ -123,7 +123,7 @@ interface Body {
   hy: number;
 }
 
-type Status = 'idle' | 'shuffling' | 'gathering' | 'settled';
+type Status = 'idle' | 'shuffling' | 'gathering' | 'settled' | 'spreading' | 'spreadDone';
 
 export function ShuffleStage({
   done,
@@ -144,14 +144,6 @@ export function ShuffleStage({
   const doneRef = useRef(done);
   doneRef.current = done;
   const strengthRef = useRef(0);
-  useEffect(() => {
-    if (status === 'settled') {
-      const t = window.setTimeout(() => doneRef.current?.(strengthRef.current), 750);
-      return () => window.clearTimeout(t);
-    }
-    return undefined;
-  }, [status]);
-
   const applyStatus = (s: Status): void => {
     if (statusRef.current === s) return;
     statusRef.current = s;
@@ -234,6 +226,17 @@ export function ShuffleStage({
       let gathering = false;
       // 搓洗幅度累计：总滑过分米数 → 洗牌强度（0~1）
       let travel = 0;
+      // 洗好后自动摊开成一排（只做收尾动画，不动上面的物理）
+      let spreadAfter = 0;
+      let spreading = false;
+      let spreadStart = 0;
+      let spreadHoldUntil = 0;
+      const SPREAD_DUR = 480;
+      const SPREAD_STAGGER = 18;
+      let spreadX: number[] = [];
+      let spreadY: number[] = [];
+      let spreadFrom: Array<{ x: number; y: number }> = [];
+      let finished = false;
 
       const onDown = (e: PointerEvent): void => {
         const rect = app!.canvas.getBoundingClientRect();
@@ -244,6 +247,7 @@ export function ShuffleStage({
         pvy = 0;
         dragging = true;
         gathering = false;
+        spreadAfter = 0;
         lastT = performance.now();
         try {
           app!.canvas.setPointerCapture(e.pointerId);
@@ -310,6 +314,58 @@ export function ShuffleStage({
 
       app.ticker.add((ticker) => {
         const dt = Math.min(ticker.deltaMS / 1000, 0.05);
+        const nowMs = performance.now();
+        if (finished) return;
+
+        // 摊开动画：从叠好的位置滑成一排（物理暂停，只播收尾）
+        if (spreading) {
+          const elapsed = nowMs - spreadStart;
+          let allDone = true;
+          for (let i = 0; i < N; i += 1) {
+            const p = Math.min(1, Math.max(0, (elapsed - i * SPREAD_STAGGER) / SPREAD_DUR));
+            const e = 1 - (1 - p) ** 3;
+            const b = bodies[i];
+            b.x = spreadFrom[i].x + (spreadX[i] - spreadFrom[i].x) * e;
+            b.y = spreadFrom[i].y + (spreadY[i] - spreadFrom[i].y) * e;
+            b.vx = 0;
+            b.vy = 0;
+            sprites[i].x = b.x;
+            sprites[i].y = b.y;
+            sprites[i].zIndex = i;
+            if (p < 1) allDone = false;
+          }
+          if (allDone) {
+            spreading = false;
+            spreadHoldUntil = nowMs + 650;
+            applyStatus('spreadDone');
+          }
+          return;
+        }
+        if (spreadHoldUntil > 0) {
+          if (nowMs >= spreadHoldUntil) {
+            spreadHoldUntil = 0;
+            finished = true;
+            doneRef.current?.(strengthRef.current);
+          }
+          return;
+        }
+        // 叠好停一下 → 自动推开成一排
+        if (spreadAfter > 0 && !dragging && nowMs >= spreadAfter) {
+          spreadAfter = 0;
+          spreading = true;
+          spreadStart = nowMs;
+          const rowSpan = Math.min(W * 0.72, CARD_W * 0.88 * (N - 1));
+          spreadFrom = bodies.map((b) => ({ x: b.x, y: b.y }));
+          spreadX = [];
+          spreadY = [];
+          for (let i = 0; i < N; i += 1) {
+            const u = (i - (N - 1) / 2) / ((N - 1) / 2);
+            spreadX.push(cx + u * rowSpan * 0.5);
+            spreadY.push(cy + 16 * u * u);
+          }
+          applyStatus('spreading');
+          return;
+        }
 
         // 两两斥力：仅在「快速运动」时生效（避免静止时把叠好的牌撑开）
         for (let i = 0; i < N; i++) {
@@ -334,8 +390,16 @@ export function ShuffleStage({
           }
         }
 
-        // 点了「结束」且未在拖拽 → 进入收敛
-        if (endRef.current && !dragging) gathering = true;
+        // 点了「结束」且未在拖拽 → 进入收敛（已收好/正在摊开时不再重复触发）
+        if (
+          endRef.current &&
+          !dragging &&
+          statusRef.current !== 'settled' &&
+          statusRef.current !== 'spreading' &&
+          statusRef.current !== 'spreadDone'
+        ) {
+          gathering = true;
+        }
 
         let maxSpeed = 0;
         let maxHome = 0;
@@ -403,6 +467,7 @@ export function ShuffleStage({
             gathering = false;
             strengthRef.current = Math.max(0, Math.min(1, travel / 2400));
             applyStatus('settled');
+            spreadAfter = performance.now() + 420;
           } else {
             applyStatus('gathering');
           }
@@ -421,7 +486,9 @@ export function ShuffleStage({
     idle: '请滑动牌堆洗牌',
     shuffling: '继续滑动… 牌在互相避让',
     gathering: '停手了——牌正缓缓聚拢归堆',
-    settled: '洗好了 · 已聚成一叠',
+    settled: '洗好了 · 聚成一叠',
+    spreading: '推开成一排…',
+    spreadDone: '洗好了 · 已推开成一排',
   };
 
   const onEnd = (): void => {
@@ -443,7 +510,11 @@ export function ShuffleStage({
       </div>
       <div ref={hostRef} className="canvasBox" />
       <div className="shuffleFoot">
-        <button className="primary" onClick={onEnd} disabled={status === 'settled'}>
+        <button
+          className="primary"
+          onClick={onEnd}
+          disabled={status === 'settled' || status === 'spreading' || status === 'spreadDone'}
+        >
           结束 · 聚成一叠
         </button>
         <button onClick={onReset}>重新洗牌</button>
