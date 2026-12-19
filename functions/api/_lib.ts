@@ -14,7 +14,15 @@ export interface Env {
   DEEPSEEK_API_KEY?: string;
   DEEPSEEK_MODEL?: string;
   DEEPSEEK_BASE?: string;
+  /** 透传给上游的思考开关：Ollama 本地模型传 none 可关掉思考；DeepSeek 不传。 */
+  DEEPSEEK_REASONING_EFFORT?: string;
+  /** 上游超时（毫秒），默认 25000；本地模型慢，可在 .dev.vars 调大。 */
+  DEEPSEEK_TIMEOUT_MS?: string;
   TAROT_SESSION_SECRET?: string;
+  /** 后台口令（/api/admin 的 x-admin-key）。只放 Cloudflare 环境变量，不进仓库。 */
+  TAROT_ADMIN_KEY?: string;
+  /** Web3Forms access key：把「建议」转发到站长的 QQ 邮箱。只放后端环境变量。 */
+  TAROT_MAIL_KEY?: string;
   /** 计数、埋点用 D1（强一致，原子自增）；没有时计数退回 KV，埋点直接丢掉。 */
   TAROT_DB?: D1Like;
   TAROT_KV?: KvLike;
@@ -30,6 +38,7 @@ interface KvLike {
 interface D1Statement {
   bind(...values: unknown[]): D1Statement;
   first<T = Record<string, unknown>>(): Promise<T | null>;
+  all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
   run(): Promise<unknown>;
 }
 
@@ -60,6 +69,14 @@ export interface LimitRule {
 export const READING_LIMITS: LimitRule = { prefix: 'r', window: 6, day: 30, global: 600 };
 /** 改写：也花 token，但一次只吐两行；额度给宽些，否则改两次问法就没额度了。 */
 export const REFINE_LIMITS: LimitRule = { prefix: 'f', window: 20, day: 100, global: 2000 };
+/** 访问统计：每次打开页面一次，额度放宽，只是防脚本滥写。 */
+export const TRACK_LIMITS: LimitRule = { prefix: 't', window: 60, day: 1000, global: 50_000 };
+/** 上传播问（用户开了开关才会调）：和解读同档，但更宽一点。 */
+export const QUESTION_LIMITS: LimitRule = { prefix: 'q', window: 10, day: 60, global: 3_000 };
+/** 提交建议（会发邮件）：收紧，防止邮箱被灌爆。 */
+export const SUGGESTION_LIMITS: LimitRule = { prefix: 's', window: 4, day: 15, global: 300 };
+/** 后台：本身有口令，限额只防暴力猜密码。 */
+export const ADMIN_LIMITS: LimitRule = { prefix: 'a', window: 40, day: 600, global: 20_000 };
 
 export function json(body: unknown, status = 200, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify(body), {
@@ -138,7 +155,7 @@ async function sign(secret: string, payload: string): Promise<string> {
   return hex(sig);
 }
 
-function safeEqual(a: string | undefined, b: string | undefined): boolean {
+export function safeEqual(a: string | undefined, b: string | undefined): boolean {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
   if (a.length !== b.length) return false;
   let diff = 0;
@@ -378,5 +395,187 @@ export async function logEvent(env: Env, name: string, fields: EventFields = {})
       .run();
   } catch (err) {
     console.error('[event] 写入失败：', err);
+  }
+}
+
+/* ────────────────────────────────────────────────
+   访问统计 / 问题 / 建议：表结构与公共工具
+   ──────────────────────────────────────────────── */
+
+let analyticsReady: Promise<void> | null = null;
+
+/** 懒建三张表：visits（匿名访问）、questions（用户开关打开时上传的问题）、suggestions（主动提交的建议）。 */
+export function ensureAnalytics(env: Env): Promise<void> {
+  if (!env.TAROT_DB) return Promise.resolve();
+  if (!analyticsReady) {
+    const db = env.TAROT_DB;
+    analyticsReady = (async () => {
+      await db
+        .prepare(
+          `CREATE TABLE IF NOT EXISTS visits (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts INTEGER NOT NULL,
+            fp TEXT NOT NULL,
+            event TEXT NOT NULL,
+            path TEXT,
+            ua TEXT,
+            device TEXT,
+            browser TEXT,
+            screen TEXT,
+            tz TEXT,
+            lang TEXT,
+            platform TEXT,
+            gpu TEXT,
+            country TEXT,
+            continent TEXT,
+            region TEXT,
+            city TEXT,
+            geo_tz TEXT
+          )`,
+        )
+        .run();
+      await db.prepare('CREATE INDEX IF NOT EXISTS idx_visits_ts ON visits(ts)').run();
+      await db.prepare('CREATE INDEX IF NOT EXISTS idx_visits_fp ON visits(fp)').run();
+      await db
+        .prepare(
+          `CREATE TABLE IF NOT EXISTS questions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts INTEGER NOT NULL,
+            question TEXT NOT NULL,
+            fp TEXT,
+            forwhom TEXT
+          )`,
+        )
+        .run();
+      await db
+        .prepare(
+          `CREATE TABLE IF NOT EXISTS suggestions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            ts INTEGER NOT NULL,
+            text TEXT NOT NULL,
+            fp TEXT
+          )`,
+        )
+        .run();
+    })().catch((err) => {
+      analyticsReady = null;
+      throw err;
+    });
+  }
+  return analyticsReady;
+}
+
+export interface GeoInfo {
+  country: string | null;
+  continent: string | null;
+  region: string | null;
+  city: string | null;
+  geoTimezone: string | null;
+}
+
+function decHeader(v: string | null): string | null {
+  if (!v) return null;
+  try {
+    return decodeURIComponent(v);
+  } catch {
+    return v;
+  }
+}
+
+/** Cloudflare 从连接 IP 推算出的粗略位置：国家/大洲/省/城市/时区，不包含 IP 本身。 */
+export function getGeo(request: Request): GeoInfo {
+  // 免费套餐的请求头通常只有 CF-IPCountry；省/城市/时区要从 request.cf 里取。
+  const cf = (request as unknown as {
+    cf?: {
+      country?: string;
+      continent?: string;
+      region?: string;
+      regionCode?: string;
+      city?: string;
+      timezone?: string;
+    };
+  }).cf;
+  const region =
+    decHeader(request.headers.get('cf-region') ?? request.headers.get('cf-region-code')) ??
+    cf?.region ??
+    cf?.regionCode ??
+    null;
+  return {
+    country: decHeader(request.headers.get('cf-ipcountry')) ?? cf?.country ?? null,
+    continent: decHeader(request.headers.get('cf-ipcontinent')) ?? cf?.continent ?? null,
+    region,
+    city: decHeader(request.headers.get('cf-ipcity')) ?? cf?.city ?? null,
+    geoTimezone: decHeader(request.headers.get('cf-iptimezone')) ?? cf?.timezone ?? null,
+  };
+}
+
+/** 从 UA 猜设备与浏览器，只用于后台的粗分：手机 / 桌面 / 平板，以及浏览器大类。 */
+export function parseUa(ua: string): { device: string; browser: string } {
+  const u = ua || '';
+  const device = /ipad|tablet|playbook|silk/i.test(u)
+    ? '平板'
+    : /mobile|iphone|ipod|android/i.test(u)
+      ? '手机'
+      : '桌面';
+  const browser = /edg\//i.test(u)
+    ? 'Edge'
+    : /firefox\//i.test(u)
+      ? 'Firefox'
+      : /chrome\//i.test(u)
+        ? 'Chrome'
+        : /safari\//i.test(u)
+          ? 'Safari'
+          : '其他';
+  return { device, browser };
+}
+
+/** 调 Web3Forms 把一条建议发到站长 QQ 邮箱。失败只返回 false，绝不抛出。 */
+export async function sendWeb3Mail(
+  env: Env,
+  subject: string,
+  message: string,
+): Promise<boolean> {
+  if (!env.TAROT_MAIL_KEY) {
+    console.warn('[mail] TAROT_MAIL_KEY 未配置，跳过邮件');
+    return false;
+  }
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8_000);
+    try {
+      const res = await fetch('https://api.web3forms.com/submit', {
+        method: 'POST',
+        signal: controller.signal,
+        headers: {
+          'content-type': 'application/json',
+          accept: 'application/json',
+          'user-agent':
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+        },
+        body: JSON.stringify({
+          access_key: env.TAROT_MAIL_KEY,
+          subject,
+          from_name: '深夜塔罗 · 牌桌',
+          message,
+        }),
+      });
+      const data = (await res.json().catch(() => null)) as {
+        success?: boolean;
+        message?: string;
+      } | null;
+      if (!res.ok || data?.success !== true) {
+        console.warn(
+          '[mail] Web3Forms 返回异常：',
+          res.status,
+          String(data?.message ?? '').slice(0, 200),
+        );
+      }
+      return res.ok && data?.success === true;
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch (err) {
+    console.error('[mail] Web3Forms 发送失败：', err);
+    return false;
   }
 }

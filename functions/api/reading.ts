@@ -113,7 +113,7 @@ export async function onRequestPost(context: {
 
   const base = (env.DEEPSEEK_BASE || 'https://api.deepseek.com').replace(/\/+$/, '');
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 25_000);
+  const timer = setTimeout(() => controller.abort(), Number(env.DEEPSEEK_TIMEOUT_MS) || 25_000);
 
   try {
     const res = await fetch(`${base}/chat/completions`, {
@@ -132,6 +132,7 @@ export async function onRequestPost(context: {
         // 0.85：结构锚点（段数 / 空行 / 「合起来看」）比措辞变化重要，温度再高迟早崩一次分段。
         temperature: 0.85,
         max_tokens: 900,
+        ...(env.DEEPSEEK_REASONING_EFFORT ? { reasoning_effort: env.DEEPSEEK_REASONING_EFFORT } : {}),
         stream: false,
       }),
     });

@@ -6,6 +6,7 @@ const ShuffleStage = lazy(() =>
 );
 import { useTarotStore } from '../store/tarotStore';
 import { requestReading, toReadingCards } from '../api/reading';
+import { track } from '../api/analytics';
 import styles from './RitualFlow.module.css';
 import './ritual-ui.css';
 
@@ -57,7 +58,10 @@ export function RitualFlow(): JSX.Element | null {
       forWhom: readingFor,
     })
       .then((text) => {
-        if (alive) setWhisper({ status: 'ok', text });
+        if (alive) {
+          setWhisper({ status: 'ok', text });
+          void track('reading');
+        }
       })
       .catch((err: unknown) => {
         if (alive) {

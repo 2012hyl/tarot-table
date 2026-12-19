@@ -26,6 +26,8 @@ export default defineConfig({
         logicDemo: fileURLToPath(new URL('./logic-demo.html', import.meta.url)),
         // 洗牌物理 + 智谱属性验证演示
         shuffleDemo: fileURLToPath(new URL('./shuffle-demo.html', import.meta.url)),
+        // 后台（口令走 /api/admin）
+        admin: fileURLToPath(new URL('./admin.html', import.meta.url)),
       },
     },
   },

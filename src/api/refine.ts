@@ -23,7 +23,10 @@ async function getToken(): Promise<string> {
 /** 请后端把问题改写成塔罗答得清的问法；失败返回空数组（调用方自行降级）。 */
 export async function requestSuggestions(question: string): Promise<string[]> {
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), 9_000);
+  const timer = window.setTimeout(
+    () => controller.abort(),
+    Number(import.meta.env.VITE_TAROT_REFINE_TIMEOUT_MS) || 9_000,
+  );
   try {
     const token = await getToken();
     const res = await fetch('/api/refine', {

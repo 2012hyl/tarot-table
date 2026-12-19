@@ -43,6 +43,9 @@ interface TarotState {
   /** 首次教程弹层（入口在 HUD 上，点开才出现）。 */
   tutorialOpen: boolean;
   setTutorialOpen(open: boolean): void;
+  /** 设置面板（问题留存开关 + 提建议）。 */
+  settingsOpen: boolean;
+  setSettingsOpen(open: boolean): void;
   setReadingFor(forWhom: 'self' | 'other'): void;
   setReady(ready: boolean): void;
   setViewport(viewport: Viewport): void;
@@ -85,6 +88,8 @@ export const useTarotStore = create<TarotState>()((set, get) => ({
   setCutMode: (cutMode) => set({ cutMode }),
   tutorialOpen: false,
   setTutorialOpen: (tutorialOpen) => set({ tutorialOpen }),
+  settingsOpen: false,
+  setSettingsOpen: (settingsOpen) => set({ settingsOpen }),
   setReadingFor: (readingFor) => set({ readingFor }),
   setReady: (ready) => set({ ready }),
   setViewport: (viewport) => set({ viewport }),

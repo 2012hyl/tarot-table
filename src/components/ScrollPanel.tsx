@@ -11,6 +11,7 @@ import {
   validateQuestion,
 } from '../logic/deck';
 import { requestSuggestions } from '../api/refine';
+import { submitQuestion, track } from '../api/analytics';
 
 const HINT_DEFAULT = '问题这样问说不定更好';
 
@@ -175,6 +176,9 @@ export function ScrollPanel(): JSX.Element | null {
     }
     setTips([]);
     lastAsked[key] = Date.now();
+    // 匿名统计：落印事件；仅在用户打开「问题用于改进解读」开关时上传问题原文
+    void track('seal');
+    void submitQuestion(key, readingFor);
     setVerdict(null);
     setVerdictReason(null);
     // 落印的一瞬：印章压下 → 收卷
@@ -190,7 +194,7 @@ export function ScrollPanel(): JSX.Element | null {
       store.resetDeck(true);
       store.setRitualStep('shuffle');
     }, 420);
-  }, [value, setQuestion, sealing]);
+  }, [value, setQuestion, sealing, readingFor]);
 
   // 仪式进行中（洗牌 / 切牌 / 抽牌）：卷轴完全收起，避免浮签与仪式头部重叠
   if (ritualStep != null) return null;

@@ -94,7 +94,7 @@ export async function onRequestPost(context: {
 
   const base = (env.DEEPSEEK_BASE || 'https://api.deepseek.com').replace(/\/+$/, '');
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 12_000);
+  const timer = setTimeout(() => controller.abort(), Number(env.DEEPSEEK_TIMEOUT_MS) || 12_000);
 
   try {
     const res = await fetch(`${base}/chat/completions`, {
@@ -115,6 +115,7 @@ export async function onRequestPost(context: {
         ],
         temperature: 0.6,
         max_tokens: 160,
+        ...(env.DEEPSEEK_REASONING_EFFORT ? { reasoning_effort: env.DEEPSEEK_REASONING_EFFORT } : {}),
         stream: false,
       }),
     });

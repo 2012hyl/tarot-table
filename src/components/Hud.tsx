@@ -28,6 +28,7 @@ export function Hud(): JSX.Element {
   const cutMode = useTarotStore((s) => s.cutMode);
   const setCutMode = useTarotStore((s) => s.setCutMode);
   const setTutorialOpen = useTarotStore((s) => s.setTutorialOpen);
+  const setSettingsOpen = useTarotStore((s) => s.setSettingsOpen);
   const readingFor = useTarotStore((s) => s.readingFor);
   // 头三个会话里，在切牌页给一个「不会？点这里看」的小入口
   const [showHelp] = useState(() => {
@@ -80,6 +81,9 @@ export function Hud(): JSX.Element {
           <p className={styles.subtitle}>THE NIGHT TABLE · 静候</p>
         </div>
         <div className={styles.headActions}>
+          <button type="button" className={styles.howTo} onClick={() => setSettingsOpen(true)}>
+            设置
+          </button>
           <button type="button" className={styles.howTo} onClick={() => setTutorialOpen(true)}>
             ✦ 怎么玩
           </button>
