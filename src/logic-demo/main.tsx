@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ELEMENT_LABEL, cutThree, drawFromPile, newShuffledPile } from '../logic/deck';
-import type { DrawnCard } from '../logic/deck';
+import type { DrawnCard, PileCard } from '../logic/deck';
 import { SPREADS } from '../logic/spreads';
 import type { SpreadDef, SpreadPosition } from '../logic/spreads';
 import type { CardDef, Suit } from '../types/tarot';
@@ -51,9 +51,9 @@ function CardFace({ card, reversed, mini }: { card: CardDef; reversed?: boolean;
 }
 
 function DemoApp(): JSX.Element {
-  const [pile, setPile] = useState<CardDef[]>(() => newShuffledPile());
+  const [pile, setPile] = useState<PileCard[]>(() => newShuffledPile());
   const [mode, setMode] = useState<Mode>('pile');
-  const [slices, setSlices] = useState<CardDef[][]>([]);
+  const [slices, setSlices] = useState<PileCard[][]>([]);
   const [drawn, setDrawn] = useState<DrawnCard[]>([]);
   const [spreadId, setSpreadId] = useState<string>(SPREADS[0].id);
   const [showReversed, setShowReversed] = useState(true);
@@ -95,7 +95,7 @@ function DemoApp(): JSX.Element {
 
   const resetDrawn = (): void => {
     // 把抽出的牌放回（仅演示；真实规则禁止同局重抽）
-    setPile((prev) => [...drawn.map((d) => d.def), ...prev]);
+    setPile((prev) => [...drawn.map((d) => ({ def: d.def, reversed: d.reversed })), ...prev]);
     setDrawn([]);
   };
 
@@ -143,14 +143,14 @@ function DemoApp(): JSX.Element {
       <section className="section">
         <h2>牌库 · {mode === 'cut' ? '已切三叠（先切后叠回，顺序由 cutThree 决定）' : '一副 78 张（已洗）'}</h2>
         {mode === 'pile' ? (
-          <PileView defs={pile} />
+          <PileView defs={pile.map((p) => p.def)} />
         ) : (
           <div className="piles">
             {slices.map((s, i) => (
               <div className="pile" key={i}>
                 <span className="pileName">第 {['一', '二', '三'][i]}叠 · {s.length} 张</span>
                 <div className="miniStack">{s.slice(0, 6).map((c) => (
-                  <span key={c.id} className="miniBack" title={c.name} />
+                  <span key={c.def.id} className="miniBack" title={c.def.name} />
                 ))}</div>
               </div>
             ))}

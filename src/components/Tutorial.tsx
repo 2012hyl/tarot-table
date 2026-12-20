@@ -6,7 +6,7 @@ const STEPS: { n: string; title: string; text: string; key: string }[] = [
   {
     n: '一',
     title: '点烛',
-    text: '光会自己聚拢，等它亮起来就好——不用按住什么。',
+    text: '光会自己聚拢，等它亮起来就好——不用按住什么。想快一点，右上角可以跳过烛光。',
     key: 'candle',
   },
   {
@@ -24,7 +24,7 @@ const STEPS: { n: string; title: string; text: string; key: string }[] = [
   {
     n: '四',
     title: '挑三张',
-    text: '拖起最上面的牌，甩向中间，一共三张。三张牌落在过去 / 现在 / 未来，解读逐句给出；决定权在你。',
+    text: '轻点牌堆抽一张；也可以拖起最上面的牌，拖到发亮的空位附近松手，一共三张。三张牌落在过去 / 现在 / 未来，解读逐句给出；决定权在你。',
     key: 'draw',
   },
 ];

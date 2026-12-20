@@ -35,6 +35,10 @@ interface TarotState {
   /** 洗牌这一步的用力程度（0~1）：搓得越急，翻面比例越高（逆位越多）。 */
   shuffleStrength: number;
   setShuffleStrength(strength: number): void;
+  /** 当前步骤里连续失败（牌被送回、切得不够深等）的次数：用来升级提示语。 */
+  stepFails: number;
+  noteStepFail(): void;
+  resetStepFails(): void;
 
   setPhase(phase: Phase): void;
   setRitualStep(step: RitualStep | null): void;
@@ -81,9 +85,13 @@ export const useTarotStore = create<TarotState>()((set, get) => ({
   readingFor: 'self',
   shuffleStrength: 0.5,
   setShuffleStrength: (shuffleStrength) => set({ shuffleStrength }),
+  stepFails: 0,
+  noteStepFail: () => set((s) => ({ stepFails: s.stepFails + 1 })),
+  resetStepFails: () => set({ stepFails: 0 }),
 
   setPhase: (phase) => set({ phase }),
-  setRitualStep: (ritualStep) => set({ ritualStep }),
+  setRitualStep: (ritualStep) =>
+    set((s) => (s.ritualStep === ritualStep ? s : { ritualStep, stepFails: 0 })),
   setReading: (reading) => set({ reading }),
   setCutMode: (cutMode) => set({ cutMode }),
   tutorialOpen: false,

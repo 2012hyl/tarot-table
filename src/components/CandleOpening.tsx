@@ -2,12 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import styles from './CandleOpening.module.css';
 import { useTarotStore } from '../store/tarotStore';
 import * as sound from '../lib/sound';
+import { motionMs } from '../lib/motion';
 
-const CHARGE_MS = 1100; // 光自行聚拢的时长
-const START_DELAY = 700; // 入场后多久开始聚拢
-const LEAVE_MS = 1200;
-const TABLE_MS = 2000;
 const LIT_KEY = 'nightTarot.lit';
+
+/** 开场节奏：首访完整走一遍，回访走短版；减少动态效果时统一压短。 */
+const OPENING_TIMING = {
+  first: { startDelay: 700, charge: 1100, leave: 1200, table: 2000, settle: 1600 },
+  returning: { startDelay: 200, charge: 480, leave: 650, table: 1200, settle: 160 },
+} as const;
 
 /** 会话级：一支蜡烛的随机暖调（daily seed → 今天「恰好是这一支」）。 */
 function waxTint(): string {
@@ -56,6 +59,9 @@ export function CandleOpening(): JSX.Element | null {
   const rafRef = useRef<number | null>(null);
   const doneRef = useRef(false);
 
+  const timing = returning ? OPENING_TIMING.returning : OPENING_TIMING.first;
+  const chargeMs = motionMs(timing.charge);
+
   const stopCharge = useCallback(() => {
     if (timerRef.current != null) window.clearTimeout(timerRef.current);
     if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
@@ -66,11 +72,11 @@ export function CandleOpening(): JSX.Element | null {
   const loop = useCallback(() => {
     if (!chargingRef.current || doneRef.current) return;
     const now = performance.now();
-    const p = Math.min((now - startRef.current) / CHARGE_MS, 1);
+    const p = Math.min((now - startRef.current) / chargeMs, 1);
     stageRef.current?.style.setProperty('--charge', p.toFixed(3));
     if (p >= 1) return;
     rafRef.current = requestAnimationFrame(loop);
-  }, []);
+  }, [chargeMs]);
 
   const ignite = useCallback(() => {
     doneRef.current = true;
@@ -84,20 +90,20 @@ export function CandleOpening(): JSX.Element | null {
     }
     stopCharge();
     sound.ignite();
-    window.setTimeout(() => setLeave(true), LEAVE_MS);
-    window.setTimeout(() => setPhase('table'), TABLE_MS);
-  }, [setPhase, stopCharge]);
+    window.setTimeout(() => setLeave(true), motionMs(timing.leave));
+    window.setTimeout(() => setPhase('table'), motionMs(timing.table));
+  }, [setPhase, stopCharge, timing]);
 
-  /** 无需手势：入场片刻后烛光自行聚拢、点燃。 */
+  /** 无需手势：入场片刻后烛光自行聚拢、点燃。也可以点「跳过烛光」直接上桌。 */
   const beginCharge = useCallback(() => {
     if (doneRef.current || chargingRef.current) return;
     chargingRef.current = true;
     setCharging(true);
     startRef.current = performance.now();
     stageRef.current?.style.setProperty('--charge', '0');
-    timerRef.current = window.setTimeout(ignite, CHARGE_MS);
+    timerRef.current = window.setTimeout(ignite, chargeMs);
     rafRef.current = requestAnimationFrame(loop);
-  }, [ignite, loop]);
+  }, [ignite, loop, chargeMs]);
 
   const toggleMute = useCallback(() => {
     const nextMuted = !muted;
@@ -107,17 +113,16 @@ export function CandleOpening(): JSX.Element | null {
 
   // 首访：宽视角建立镜头 → 缓慢聚焦到蜡烛（重复到访只需短促过渡）
   useEffect(() => {
-    const wait = returning ? 400 : 1600;
-    const t = window.setTimeout(() => setSettled(true), wait);
+    const t = window.setTimeout(() => setSettled(true), motionMs(timing.settle));
     return () => window.clearTimeout(t);
-  }, [returning]);
+  }, [timing.settle]);
 
   // 不用手点：入场片刻后，烛光自行聚拢并点燃
   useEffect(() => {
     if (phase !== 'opening') return;
-    const t = window.setTimeout(beginCharge, START_DELAY);
+    const t = window.setTimeout(beginCharge, motionMs(timing.startDelay));
     return () => window.clearTimeout(t);
-  }, [phase, beginCharge]);
+  }, [phase, beginCharge, timing.startDelay]);
 
   useEffect(() => () => stopCharge(), [stopCharge]);
 
@@ -167,9 +172,19 @@ export function CandleOpening(): JSX.Element | null {
 
       <header className={styles.topbar}>
         <span className={styles.productName}>深夜塔罗</span>
-        <button type="button" className={styles.mute} onClick={toggleMute} aria-label={muted ? '打开声音' : '静音'}>
-          {muted ? '✕' : '◐'}
-        </button>
+        <div className={styles.topActions}>
+          <button
+            type="button"
+            className={styles.skip}
+            onClick={ignite}
+            aria-label="跳过烛光，直接上桌"
+          >
+            跳过烛光 →
+          </button>
+          <button type="button" className={styles.mute} onClick={toggleMute} aria-label={muted ? '打开声音' : '静音'}>
+            {muted ? '✕' : '◐'}
+          </button>
+        </div>
       </header>
 
       <div className={styles.layout}>

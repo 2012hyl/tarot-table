@@ -14,6 +14,8 @@ import {
 } from '../physics/spring';
 import { clamp, lerp } from '../physics/vec2';
 import { createContactShadowTexture } from './atmosphere';
+import { INTERACTION } from '../config/interaction';
+import { prefersReducedMotion } from '../lib/motion';
 
 export type SettleMode = 'deck' | 'slot';
 
@@ -106,6 +108,8 @@ export class TarotCard extends Container {
   // 拖拽状态
   private dragging = false;
   private pointerId = -1;
+  /** 本次拖拽来自触屏：触屏时把牌抬得更高，避免手指挡住牌面。 */
+  private touchPointer = false;
   private grabDX = 0;
   private grabDY = 0;
   private lastT = 0;
@@ -183,6 +187,33 @@ export class TarotCard extends Container {
     return this.dragDist;
   }
 
+  /** 是否正在被手指/鼠标拖拽（供场景做落点牵引与位置提示）。 */
+  get isDragging(): boolean {
+    return this.dragging;
+  }
+
+  /** 视觉中心（包含抬升偏移），用于落点判定。 */
+  get centerX(): number {
+    return this.px;
+  }
+
+  get centerY(): number {
+    return this.py + this.liftY;
+  }
+
+  /**
+   * 落点牵引：拖动过程中把牌轻轻拉向目标空位。
+   * 同时修正抓取偏移，否则下一次 pointermove 会把牌直接拽回手指位置。
+   */
+  biasToward(x: number, y: number, factor: number): void {
+    if (!this.dragging) return;
+    const k = clamp(factor, 0, 1);
+    this.grabDX += (x - this.px) * k;
+    this.grabDY += (y - (this.py + this.liftY)) * k;
+    this.px += (x - this.px) * k;
+    this.py += (y - this.liftY - this.py) * k;
+  }
+
   /** 直接放置（初始/归位），不产生动画。 */
   place(x: number, y: number, rotation = 0): void {
     this.px = x;
@@ -227,7 +258,9 @@ export class TarotCard extends Container {
     this.dragging = true;
     this.cursor = 'grabbing';
     // 用原生事件的 pointerId，保证与 window 上收到的 pointermove/up 完全一致
-    this.pointerId = (e.nativeEvent as PointerEvent).pointerId ?? e.pointerId;
+    const native = e.nativeEvent as PointerEvent;
+    this.pointerId = native.pointerId ?? e.pointerId;
+    this.touchPointer = native.pointerType === 'touch';
     this.grabDX = this.px - e.global.x;
     this.grabDY = this.py - e.global.y;
     this.lastT = performance.now();
@@ -300,13 +333,15 @@ export class TarotCard extends Container {
 
   /** 逐帧更新（仅自由牌调用）。 */
   update(dt: number): void {
+    let desiredLift = 0;
     if (this.dragging) {
       // 跟手：位置已在指针事件里直接写入；这里只调倾斜与抬升
       this.targetX = this.px;
       this.targetY = this.py;
       this.targetRot = clamp(this.vx * 0.0011, -0.16, 0.16);
       this.targetScale = 1.05;
-      this.liftY = -10;
+      // 触屏上把牌抬得比鼠标更高：手指不会挡住正在拖的那张牌
+      desiredLift = this.touchPointer ? -INTERACTION.touchLift : -10;
     } else if (this.settleMode !== null) {
       // 松手：弹簧接管（带初速度 → 惯性滑行与过冲）
       const sx = springStep(this.px, this.vx, this.targetX, CARD_POSITION_SPRING, dt);
@@ -317,7 +352,7 @@ export class TarotCard extends Container {
       this.vy = sy.vel;
       this.targetRot = 0;
       this.targetScale = 1;
-      this.liftY = 0;
+      desiredLift = 0;
 
       const speed = Math.hypot(this.vx, this.vy);
       const dPos = Math.hypot(this.targetX - this.px, this.targetY - this.py);
@@ -337,8 +372,38 @@ export class TarotCard extends Container {
       this.targetY = this.py;
       this.targetRot = 0;
       this.targetScale = this.state === 'hover' ? 1.03 : 1;
-      this.liftY = this.state === 'hover' ? -6 : 0;
+      desiredLift = this.state === 'hover' ? -6 : 0;
     }
+
+    // 减少动态效果：所有过渡直接到位，但状态与落定回调照常推进
+    if (prefersReducedMotion()) {
+      this.px = this.targetX;
+      this.py = this.targetY;
+      this.vx = 0;
+      this.vy = 0;
+      this.rot = this.targetRot;
+      this.rotVel = 0;
+      this.scaleCur = this.targetScale;
+      this.scaleVel = 0;
+      this.liftY = desiredLift;
+      if (this.flipT !== null) {
+        this.flipT = null;
+        this.front.scale.x = 1;
+        this.backSprite.visible = !this.flipToRevealed;
+        this.faceSprite.visible = this.flipToRevealed;
+      }
+      if (this.settleMode !== null) {
+        const mode = this.settleMode;
+        this.settleMode = null;
+        this.setState('idle');
+        this.callbacks.onSettled?.(this, mode);
+      }
+      this.applyTransform();
+      return;
+    }
+
+    // 抬升平滑过渡（触屏抬起/回弹都不突兀）
+    this.liftY = lerp(this.liftY, desiredLift, 1 - Math.exp(-dt * 14));
 
     // 旋转弹簧
     const r = springStep(this.rot, this.rotVel, this.targetRot, CARD_ROTATION_SPRING, dt);

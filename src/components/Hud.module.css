@@ -309,3 +309,9 @@
   pointer-events: auto;
 }
 .helpLink:hover { color: #f0d9ae; }
+/* 抽牌：轻点牌堆的补充提示（主文案保持原样） */
+.guideDetail {
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  color: rgba(236, 228, 216, 0.42);
+}

@@ -4,6 +4,7 @@ import { Application, Container, Graphics, Sprite } from 'pixi.js';
 import { FULL_DECK } from '../logic/catalog';
 import { createBackTexture } from '../tarot/CardBack';
 import { drawFromPile, newShuffledPile } from '../logic/deck';
+import { prefersReducedMotion } from '../lib/motion';
 import type { DrawnCard } from '../logic/deck';
 import { SPREADS } from '../logic/spreads';
 import type { SpreadDef } from '../logic/spreads';
@@ -231,8 +232,10 @@ export function ShuffleStage({
       let spreading = false;
       let spreadStart = 0;
       let spreadHoldUntil = 0;
-      const SPREAD_DUR = 480;
-      const SPREAD_STAGGER = 18;
+      const reduced = prefersReducedMotion();
+      const SPREAD_DUR = reduced ? 1 : 480;
+      const SPREAD_STAGGER = reduced ? 0 : 18;
+      const SPREAD_HOLD = reduced ? 1 : 650;
       let spreadX: number[] = [];
       let spreadY: number[] = [];
       let spreadFrom: Array<{ x: number; y: number }> = [];
@@ -336,7 +339,7 @@ export function ShuffleStage({
           }
           if (allDone) {
             spreading = false;
-            spreadHoldUntil = nowMs + 650;
+            spreadHoldUntil = nowMs + SPREAD_HOLD;
             applyStatus('spreadDone');
           }
           return;

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTarotStore } from '../store/tarotStore';
 import styles from './Hud.module.css';
+import { INTERACTION } from '../config/interaction';
 
 const STATE_LABEL: Record<string, string> = {
   idle: '静置',
@@ -30,6 +31,7 @@ export function Hud(): JSX.Element {
   const setTutorialOpen = useTarotStore((s) => s.setTutorialOpen);
   const setSettingsOpen = useTarotStore((s) => s.setSettingsOpen);
   const readingFor = useTarotStore((s) => s.readingFor);
+  const stepFails = useTarotStore((s) => s.stepFails);
   // 头三个会话里，在切牌页给一个「不会？点这里看」的小入口
   const [showHelp] = useState(() => {
     try {
@@ -62,7 +64,22 @@ export function Hud(): JSX.Element {
     draw: '三张，你挑。手停在哪张，就是哪张。',
     done: '牌已摆好，读的是你问的那件事。',
   };
-  const stepText = ritualStep ? (GUIDE[ritualStep] ?? '') : '';
+  const GUIDE_FAIL: Record<string, string> = {
+    shuffle: '左右来回搓，手快一点，松手就停。',
+    cut: '按住牌堆往下拖足够深，再松手。',
+    turn:
+      readingFor === 'self'
+        ? '往右拖，松手自动转正。'
+        : '往左拖，松手自动转正。',
+    draw: '拖近那个发亮的空位再松手；也可以直接轻点牌堆。',
+    done: '',
+  };
+  const stepFail = stepFails >= INTERACTION.clearerHintAfter;
+  const stepText = ritualStep
+    ? stepFail
+      ? GUIDE_FAIL[ritualStep] ?? GUIDE[ritualStep] ?? ''
+      : GUIDE[ritualStep] ?? ''
+    : '';
 
   if (!ready) {
     return (
@@ -97,6 +114,9 @@ export function Hud(): JSX.Element {
         {ritualStep && stepText ? (
           <div className={styles.handInfo}>
             <span className={styles.guide}>{stepText}</span>
+            {ritualStep === 'draw' && !stepFail ? (
+              <span className={styles.guideDetail}>轻点牌堆，也能抽一张。</span>
+            ) : null}
             {question ? <span className={styles.handState}>所问 · {question}</span> : null}
             {ritualStep === 'cut' && showHelp && (
               <button

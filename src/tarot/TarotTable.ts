@@ -26,6 +26,9 @@ import {
 } from './atmosphere';
 import { useTarotStore } from '../store/tarotStore';
 import { clamp, dist, lerp } from '../physics/vec2';
+import { INTERACTION } from '../config/interaction';
+import { drawSlotPositions, firstFreeSlot, pickDropSlot } from './dropTargets';
+import { frameRateFactor, motionMs, prefersReducedMotion } from '../lib/motion';
 
   /** 切牌后转向的吸附时长（ms）：松手后缓动到 ±90°。 */
 const TURN_SNAP_MS = 260;
@@ -111,6 +114,11 @@ export class TarotTable {
   private cutTarget = -1;
   private cutPointerId = -1;
   private unsubStep: (() => void) | null = null;
+
+  /** 空位提示：拖动抽牌时在最近的三张落位之一上亮起淡淡的轮廓。 */
+  private slotHint!: Graphics;
+  /** 在途牌对落位的预占（抽牌落定前就把位置认下来，避免两张抢同一个位置）。 */
+  private slotClaims = new Map<TarotCard, number>();
 
   constructor(private host: HTMLElement) {}
 
@@ -220,6 +228,8 @@ export class TarotTable {
     this.cutPick = [];
     this.cutTarget = -1;
     this.cutDrag = 0;
+    this.slotClaims.clear();
+    if (this.slotHint) this.slotHint.alpha = 0;
     this.clearCutHits();
     const store = useTarotStore.getState();
     store.setRitualStep(null);
@@ -298,6 +308,13 @@ export class TarotTable {
     this.deckRing.zIndex = 2.5;
     this.deckRing.eventMode = 'none'; // 纯视觉装饰，绝不拦截指针事件
     this.root.addChild(this.deckRing);
+
+    // 落位提示：拖动抽牌时在最近的空位上亮起一个淡淡的牌形轮廓
+    this.slotHint = new Graphics();
+    this.slotHint.alpha = 0;
+    this.slotHint.zIndex = 2.6;
+    this.slotHint.eventMode = 'none';
+    this.root.addChild(this.slotHint);
 
     this.vignette = new Sprite(createVignetteTexture());
     this.vignette.anchor.set(0.5);
@@ -448,6 +465,8 @@ export class TarotTable {
     }
     this.pile = newShuffledPile(this.flipRate());
     this.rebuildDeckFromPile();
+    this.slotClaims.clear();
+    if (this.slotHint) this.slotHint.alpha = 0;
     this.cutSegments = [this.deck.size];
     this.cutPick = [];
     this.cutTarget = -1;
@@ -597,6 +616,7 @@ export class TarotTable {
       this.cutDrag = 0;
       this.interactionLock = false;
       this.layoutCutPiles();
+      store.noteStepFail();
       store.pushEvent('return', '切牌未够深，已还回');
       return;
     }
@@ -722,6 +742,8 @@ export class TarotTable {
     this.turnAnim = null;
     this.awaitingTurn = false;
     this.drawIdx = 0;
+    this.slotClaims.clear();
+    if (this.slotHint) this.slotHint.alpha = 0;
     const store = useTarotStore.getState();
     // 转向决定朝向：替自己＝保持洗牌时的朝向；替他人＝整副取反（从对面看，正逆互换）
     if (store.readingFor === 'other') {
@@ -741,9 +763,9 @@ export class TarotTable {
           this.beatTimer = 0;
           this.interactionLock = false;
           useTarotStore.getState().setRitualStep('draw');
-        }, 250);
-      }, 600);
-    }, 350);
+        }, motionMs(250));
+      }, motionMs(600));
+    }, motionMs(350));
   }
 
   /** 用当前 pile（已 cutTwo 重排）重建牌堆，不重新洗牌。 */
@@ -787,17 +809,98 @@ export class TarotTable {
     };
   }
 
+  /** 过去 / 现在 / 未来三个落位（从左到右）。 */
+  private revealSlots(): { x: number; y: number }[] {
+    return drawSlotPositions({
+      revealX: this.revealSlot.x,
+      revealY: this.revealSlot.y,
+      cardW: this.cardW,
+      viewportW: this.vw,
+    });
+  }
+
+  /** 已被预占的落位（在途的和已落定的都算）。 */
+  private occupiedSlots(exclude?: TarotCard): Set<number> {
+    const occupied = new Set<number>();
+    for (const [c, idx] of this.slotClaims) {
+      if (c !== exclude) occupied.add(idx);
+    }
+    return occupied;
+  }
+
+  /** 为一张牌认领第一个空位；认领成功返回落位下标。 */
+  private claimSlot(card: TarotCard): number {
+    const existing = this.slotClaims.get(card);
+    if (existing !== undefined) return existing;
+    const idx = firstFreeSlot(this.occupiedSlots(card), 3);
+    if (idx >= 0) this.slotClaims.set(card, idx);
+    return idx;
+  }
+
+  /** 把「拖动中的牌」往最近空位牵引，并更新空位轮廓提示。 */
+  private updateSlotFeedback(card: TarotCard): void {
+    const step = useTarotStore.getState().ritualStep;
+    const active =
+      step === 'draw' &&
+      card.isDragging &&
+      !this.placed.has(card) &&
+      this.drawIdx < 3;
+    if (!active) {
+      this.slotHint.alpha = lerp(this.slotHint.alpha, 0, 0.18);
+      return;
+    }
+    const slots = this.revealSlots();
+    const occupied = this.occupiedSlots(card);
+    const pos = { x: card.centerX, y: card.centerY };
+    const guide = pickDropSlot(pos, slots, occupied, INTERACTION.dropGuideRadius);
+    const target = guide !== null ? guide : firstFreeSlot(occupied, 3);
+    if (target >= 0) {
+      const s = slots[target];
+      this.drawSlotHint(s.x, s.y);
+      if (guide !== null || Math.hypot(pos.x - s.x, pos.y - s.y) < INTERACTION.dropGuideRadius) {
+        card.biasToward(s.x, s.y, frameRateFactor(INTERACTION.dropBias, 1 / 60));
+      }
+    } else {
+      this.slotHint.alpha = lerp(this.slotHint.alpha, 0, 0.18);
+    }
+  }
+
+  /** 在某个落位画一圈淡金轮廓（位置反馈）。 */
+  private drawSlotHint(x: number, y: number): void {
+    const g = this.slotHint;
+    g.clear();
+    const w = this.cardW * 0.94;
+    const h = this.cardH * 0.94;
+    g.roundRect(x - w / 2, y - h / 2, w, h, 10);
+    g.stroke({ width: 1.5, color: 0xe8c884, alpha: 0.55 });
+    g.alpha = lerp(g.alpha, 1, 0.16);
+  }
+
   private decideSettle(card: TarotCard): { mode: SettleMode; x: number; y: number } {
     // 已经落桌的牌：随手挪，落在哪就是哪（不参与抽牌计数）
     if (this.placed.has(card)) {
       const t = this.clampToTable(card.posX, card.posY);
       return { mode: 'slot', x: t.x, y: t.y };
     }
+    const step = useTarotStore.getState().ritualStep;
+
+    // 轻点牌堆 = 抽一张：沿用抽牌动作与牌堆里的朝向，自动落到第一个空位
+    if (
+      step === 'draw' &&
+      this.drawIdx < 3 &&
+      card.dragDistance < INTERACTION.tapThreshold
+    ) {
+      const idx = this.claimSlot(card);
+      if (idx >= 0) {
+        const s = this.revealSlots()[idx];
+        return { mode: 'slot', x: s.x, y: s.y };
+      }
+    }
+
     // 点击（几乎没移动）不算拖拽：牌安静地回到牌堆，避免误触飞出
-    if (card.dragDistance < 18) {
+    if (card.dragDistance < INTERACTION.tapThreshold) {
       return { mode: 'deck', x: this.deckSlot.x, y: this.deckSlot.y };
     }
-    const step = useTarotStore.getState().ritualStep;
 
     // 洗牌阶段牌堆被藏起，这里只做兜底：任何拖动都安静归堆
     if (step === 'shuffle') {
@@ -809,7 +912,19 @@ export class TarotTable {
     const farEnough = d > Math.max(150, this.vw * 0.2) || speed > 950;
     if (farEnough) {
       if (step === 'draw' && this.drawIdx < 3) {
-        // 自由摆牌：落在松手的地方，不再强行排成一行
+        // 宽容落点：松手时离某个空位够近 → 吸进去；否则保持自由摆牌的位置
+        const slots = this.revealSlots();
+        const occupied = this.occupiedSlots(card);
+        const hit = pickDropSlot(
+          { x: card.posX, y: card.posY },
+          slots,
+          occupied,
+          INTERACTION.dropRadius,
+        );
+        if (hit !== null) {
+          this.slotClaims.set(card, hit);
+          return { mode: 'slot', x: slots[hit].x, y: slots[hit].y };
+        }
         const t = this.clampToTable(card.posX, card.posY);
         return { mode: 'slot', x: t.x, y: t.y };
       }
@@ -843,6 +958,7 @@ export class TarotTable {
       }
       store.pushEvent('reveal', `${label}（${card.reversed ? '逆' : '正'}位）揭示`);
     } else {
+      this.slotClaims.delete(card);
       if (card.revealed) {
         card.revealed = false;
         // 归位后卡牌进入 deck、不再逐帧 update，翻牌动画无法推进；
@@ -855,6 +971,10 @@ export class TarotTable {
       card.detachEvents();
       this.deck.returnCard(card, this.deck.cardRotation);
       store.setDeckCount(this.deck.count);
+      if (store.ritualStep === 'draw') {
+        // 抽牌阶段被送回牌堆：算一次“没搞清楚”，用来升级提示语
+        store.noteStepFail();
+      }
       if (store.ritualStep !== 'shuffle') {
         store.pushEvent('return', `${label} 归位`);
       }
@@ -928,11 +1048,19 @@ export class TarotTable {
       // 正在 settle 的牌：窗口尺寸变化后 slot 位置已变，需把目标位跟到新坐标
       const mode = card.currentSettleMode;
       if (mode === 'slot') {
-        card.retargetSettle(this.revealSlot.x, this.revealSlot.y);
+        const claim = this.slotClaims.get(card);
+        if (claim !== undefined) {
+          const s = this.revealSlots()[claim];
+          card.retargetSettle(s.x, s.y);
+        } else {
+          card.retargetSettle(this.revealSlot.x, this.revealSlot.y);
+        }
       } else if (mode === 'deck') {
         card.retargetSettle(this.deckSlot.x, this.deckSlot.y);
       }
     }
+    this.slotHint.clear();
+    this.slotHint.alpha = 0;
 
     // 氛围层跟随：用“参照尺寸”（refW/refH）计算 → 烛光/金环/阴影保持不变，背景不随牌变小
     // 烛光氛围：竖屏收一档，避免整片糊在牌后面
@@ -973,21 +1101,24 @@ export class TarotTable {
       this.deck.visible = true;
     }
 
-    // 牌堆呼吸：4s 周期，极轻微。
-    const breathe = 1 + Math.sin(now / 4000) * 0.0035;
+    const reduced = prefersReducedMotion();
+
+    // 牌堆呼吸：4s 周期，极轻微。减少动态效果时保持静止。
+    const breathe = reduced ? 1 : 1 + Math.sin(now / 4000) * 0.0035;
     this.deck.scale.set(breathe);
 
     // 烛火微扰 + 悬停回应（PC 悬停牌堆时烛光渐亮）
     this.candleBoost = lerp(this.candleBoost, this.deckHovered ? 1 : 0, 0.08);
     // 竖屏烛光压暗一些，避免在牌后摊成一大片
     const baseGlow = this.isLandscape ? 0.42 : 0.26;
-    this.candle.alpha =
-      baseGlow + Math.sin(now / 900) * 0.02 + Math.sin(now / 311) * 0.015 + this.candleBoost * 0.1;
+    this.candle.alpha = reduced
+      ? baseGlow + this.candleBoost * 0.1
+      : baseGlow + Math.sin(now / 900) * 0.02 + Math.sin(now / 311) * 0.015 + this.candleBoost * 0.1;
 
     // 新手光引：首次交互前，金环呼吸 + 顶牌轻轻抬起（演示「可以拿起」）
     const showDemo = !hideTableDeck && !this.hasInteracted && !this.deckHovered && this.deck.count > 0;
     if (showDemo) {
-      const pulse = Math.abs(Math.sin(now / 900));
+      const pulse = reduced ? 0.5 : Math.abs(Math.sin(now / 900));
       this.deckRing.alpha = 0.14 + pulse * 0.2;
       this.deckRing.scale.set(this.ringBaseScale * (1 + pulse * 0.045));
       const top = this.deck.top;
@@ -998,12 +1129,23 @@ export class TarotTable {
       if (top) top.y = top.posY;
     }
 
+    // 拖动抽牌：先把牌往最近的空位轻推一点，再跑物理，牌在同一帧就能跟上
+    let dragged: TarotCard | null = null;
+    for (const card of this.freeCards) {
+      if (card.isDragging) {
+        dragged = card;
+        break;
+      }
+    }
+    if (dragged) this.updateSlotFeedback(dragged);
+    else this.slotHint.alpha = lerp(this.slotHint.alpha, 0, 0.18);
+
     for (const card of this.freeCards) card.update(dt);
 
     // 转向吸附：松手后牌堆缓动到 ±90°（牌不在 freeCards 里、没有自己的物理循环，
     // 所以这段补间必须由桌面驱动）。
     if (this.turnAnim) {
-      const t = Math.min((now - this.turnAnim.t0) / TURN_SNAP_MS, 1);
+      const t = Math.min((now - this.turnAnim.t0) / motionMs(TURN_SNAP_MS), 1);
       const k = 1 - Math.pow(1 - t, 3); // ease-out cubic
       const rot = this.turnAnim.from + (this.turnAnim.to - this.turnAnim.from) * k;
       if (t >= 1) {

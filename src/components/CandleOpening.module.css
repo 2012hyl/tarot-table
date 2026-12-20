@@ -810,3 +810,43 @@
 
 
 
+
+/* 开场右上角：跳过烛光 + 声音 */
+.topActions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.skip {
+  background: none;
+  border: none;
+  color: var(--silver);
+  opacity: 0.5;
+  font-family: var(--font-zh);
+  font-size: 12px;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  padding: 8px 6px;
+}
+
+.skip:hover {
+  opacity: 1;
+  color: var(--gold);
+}
+
+/* 尊重系统「减少动态效果」：装饰性动画停掉，只保留状态切换 */
+@media (prefers-reduced-motion: reduce) {
+  .dust,
+  .ambientBreath,
+  .smoke,
+  .flameA,
+  .flameInner,
+  .flameCore {
+    animation: none !important;
+  }
+  .root,
+  .root * {
+    transition-duration: 0.01ms !important;
+  }
+}

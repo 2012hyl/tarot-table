@@ -40,3 +40,15 @@ canvas {
   display: block;
   touch-action: none;
 }
+
+/* 尊重系统「减少动态效果」：所有 CSS 过渡/循环动画压到几乎即时，流程状态照常推进 */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

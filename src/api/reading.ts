@@ -69,7 +69,10 @@ async function getToken(force = false): Promise<string> {
 export async function requestReading(payload: ReadingPayload): Promise<string> {
   const send = async (token: string): Promise<{ res: Response; data: ApiEnvelope }> => {
     const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 30_000);
+    const timer = window.setTimeout(
+      () => controller.abort(),
+      Number(import.meta.env.VITE_TAROT_TIMEOUT_MS) || 30_000,
+    );
     try {
       const res = await fetch('/api/reading', {
         method: 'POST',

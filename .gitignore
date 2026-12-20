@@ -9,3 +9,5 @@ dist-ssr
 .dev-run.log
 *.tsbuildinfo
 .debug-t.js
+.dev.vars
+.wrangler/
