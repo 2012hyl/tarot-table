@@ -323,10 +323,11 @@ export class TarotTable {
     this.root.addChild(this.vignette);
   }
 
-  /** 洗牌强度 → 翻面比例：搓得轻翻得少，搓得急翻得多（0.25~0.75）。 */
+  /** 洗牌强度 → 翻面比例：搓得轻翻得少，搓得急翻得多（0.25~0.75）；仅正位时恒为 0。 */
   private flipRate(): number {
-    const s = useTarotStore.getState().shuffleStrength;
-    return clamp(0.25 + s * 0.5, 0.25, 0.75);
+    const s = useTarotStore.getState();
+    if (s.activeUprightOnly) return 0;
+    return clamp(0.25 + s.shuffleStrength * 0.5, 0.25, 0.75);
   }
 
   /** 重建（或首次创建）一副 78 张的洗牌牌库。init 与 resetDeck 共用。 */

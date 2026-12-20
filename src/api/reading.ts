@@ -4,22 +4,68 @@
  * 请求要先从 /api/session 拿一张短时令牌，接口只认带令牌的、且来源是本站的请求。
  */
 
+import { FULL_DECK } from '../logic/catalog';
+import { getSpread } from '../logic/spreads';
+import type { CardDef, Element, Suit } from '../types/tarot';
+
+export type CardOrientation = 'upright' | 'reversed';
+
 export interface ReadingCard {
+  /** 目录里的稳定 id（如 major-0 / minor-wands-10），用来核对是哪张牌。 */
+  cardId: string | null;
+  /** 英文名；找不到目录时退回原标签。 */
   name: string;
-  orientation: '正位' | '逆位';
+  /** 中文名。 */
+  nameZh: string;
+  arcana: 'major' | 'minor' | null;
+  suit: Suit | null;
+  element: Element | null;
+  number: number | null;
+  orientation: CardOrientation;
   position: string;
+  positionId: string | null;
+  positionMeaning: string;
 }
 
 const SLOTS = ['过去', '现在', '未来'] as const;
 
-/** 把场景给出的「正义（正位）」这类标签拆成后端要的结构。 */
+const POSITION_MEANING_FALLBACK: Record<string, string> = {
+  过去: '原因 / 基础 / 已经发生',
+  现在: '现状 / 核心矛盾',
+  未来: '如果眼下条件继续，可能的发展（条件性，不是定局）',
+};
+
+/** 主流程目前只有这一种牌阵；牌位含义从 spreads.ts 取。 */
+export const READING_SPREAD_ID = 'sanctuary-triangle';
+
+function findDef(name: string): CardDef | undefined {
+  return FULL_DECK.find((d) => d.nameZh === name || d.name === name);
+}
+
+/**
+ * 把场景给出的「正义（正位）」这类标签拆成后端要的结构，
+ * 并补全牌 id、类别、花色、元素、牌位含义——解读 prompt 需要这些上下文。
+ */
 export function toReadingCards(labels: string[]): ReadingCard[] {
+  const positions = getSpread(READING_SPREAD_ID)?.positions ?? [];
   return labels.map((label, i) => {
     const m = /^(.*?)[（(]\s*(正位|逆位)\s*[）)]\s*$/.exec(label);
+    const name = (m ? m[1] : label).trim();
+    const def = findDef(name);
+    const pos = positions[i];
+    const position = pos?.label ?? SLOTS[i] ?? `第 ${i + 1} 张`;
     return {
-      name: (m ? m[1] : label).trim(),
-      orientation: m && m[2] === '逆位' ? '逆位' : '正位',
-      position: SLOTS[i] ?? `第 ${i + 1} 张`,
+      cardId: def?.id ?? null,
+      name: def?.name ?? name,
+      nameZh: def?.nameZh ?? name,
+      arcana: def?.type ?? null,
+      suit: def?.suit ?? null,
+      element: def?.element ?? null,
+      number: def?.number ?? null,
+      orientation: m && m[2] === '逆位' ? 'reversed' : 'upright',
+      position,
+      positionId: pos?.id ?? null,
+      positionMeaning: pos?.meaning ?? POSITION_MEANING_FALLBACK[position] ?? '这个位置的含义',
     };
   });
 }
@@ -79,7 +125,7 @@ export async function requestReading(payload: ReadingPayload): Promise<string> {
         signal: controller.signal,
         credentials: 'same-origin',
         headers: { 'content-type': 'application/json', 'x-tarot-token': token },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({ ...payload, spreadId: READING_SPREAD_ID }),
       });
       return { res, data: await readJson(res) };
     } finally {

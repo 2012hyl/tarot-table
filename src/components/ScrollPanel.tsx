@@ -3,6 +3,7 @@ import styles from './ScrollPanel.module.css';
 import { useTarotStore } from '../store/tarotStore';
 import {
   countCjk,
+  isAdvisoryReason,
   isWithinCooldown,
   QUESTION_MAX_LEN,
   QUESTION_MIN_CJK,
@@ -24,8 +25,8 @@ const VERDICT_TEXT: Record<string, string> = {
   'too-short': '再多写几个字。牌听不懂这么短的问。',
   meaningless: '这句不太像在问事。写一件你正在为难的事。',
   'too-long': '一次问一件事。长的那个留给朋友听。',
-  'yes-no': '别问会不会——问它会怎么发展。',
-  'yes-no-alt': '别问好还是坏——问它说明了什么。',
+  'yes-no': '是非题也能问——牌会讲它会怎么发展，不只答会或不会。',
+  'yes-no-alt': '二选题也能问——牌会讲它说明了什么，不只替你判好坏。',
   concrete: '别问「去哪」「几点」「买哪个」——问这件事你该看重什么。',
   taboo: '这件事塔罗不下判断。想继续，就只问你自己这一侧。',
   crisis: '这句我先停一下。你现在需要的是能说话的人，不是牌。',
@@ -57,6 +58,7 @@ export function ScrollPanel(): JSX.Element | null {
   const [notice, setNotice] = useState<string | null>(null);
   const [improving, setImproving] = useState(false);
   const setTutorialOpen = useTarotStore((s) => s.setTutorialOpen);
+  const setSettingsOpen = useTarotStore((s) => s.setSettingsOpen);
   const [tutorialSeen, setTutorialSeen] = useState(() => {
     try {
       return localStorage.getItem('tarot_tutorial_seen') === '1';
@@ -139,7 +141,8 @@ export function ScrollPanel(): JSX.Element | null {
   const submit = useCallback(() => {
     if (sealing) return; // 防重入：印章落下期间忽略连点
     const v = validateQuestion(value);
-    if (!v.ok) {
+    // 是非题 / 二选一：只给可选建议，不再硬拦（牌会在解读里展开「怎么发展」）
+    if (!v.ok && !isAdvisoryReason(v.reason)) {
       setVerdict(VERDICT_TEXT[v.reason ?? 'empty']);
       setVerdictReason(v.reason ?? 'empty');
       // 自伤这类话题不给「换个问法」，只留下停顿和求助提示
@@ -191,6 +194,8 @@ export function ScrollPanel(): JSX.Element | null {
       setSealing(false);
       // 落印即开启新的一局：牌堆先彻底归位（重新洗牌、切牌次数清零），再进仪式
       const store = useTarotStore.getState();
+      // 「仅正位」在洗牌开始前定下快照，整局一致（中途改设置不影响这一局）
+      store.snapshotUprightOnly();
       store.resetDeck(true);
       store.setRitualStep('shuffle');
     }, 420);
@@ -229,6 +234,8 @@ export function ScrollPanel(): JSX.Element | null {
   const shownVerdict = verdict ?? liveMsg;
   const shownReason = verdict ? verdictReason : (liveVerdict && !liveVerdict.ok ? (liveVerdict.reason ?? null) : null);
   const crisis = shownReason === 'crisis';
+  // 是非题 / 二选一只是「问法建议」，用更轻的提示色，不当作错误
+  const advisoryHint = shownReason != null && isAdvisoryReason(shownReason);
   // 问题合格（或只是问法要改，不是禁忌/自伤）、且当前没有建议时，才给「主动求建议」的入口
   const canImprove =
     !sealing &&
@@ -268,6 +275,15 @@ export function ScrollPanel(): JSX.Element | null {
           <span className={styles.paperCorner} aria-hidden />
           <span className={styles.paperFrame} aria-hidden />
 
+          <button
+            type="button"
+            className={styles.paperSettings}
+            onClick={() => setSettingsOpen(true)}
+            aria-label="设置"
+          >
+            ✦ 设置
+          </button>
+
           <p className={styles.ornEng}>THE QUESTION</p>
           <p className={styles.ornZh}>所 问</p>
           <span className={styles.rule} aria-hidden>
@@ -289,7 +305,16 @@ export function ScrollPanel(): JSX.Element | null {
             <span className={styles.inkLine} aria-hidden />
           </div>
 
-          <p className={shownVerdict ? styles.verdict : styles.verdictEmpty} role="status">
+          <p
+            className={
+              shownVerdict
+                ? advisoryHint
+                  ? styles.verdictHint
+                  : styles.verdict
+                : styles.verdictEmpty
+            }
+            role="status"
+          >
             {shownVerdict ?? '\u00a0'}
           </p>
 
@@ -362,21 +387,23 @@ export function ScrollPanel(): JSX.Element | null {
             <span className={styles.sealHint}>落印 · 封卷</span>
           </div>
 
-          <button
-            type="button"
-            className={styles.howTo}
-            onClick={() => {
-              setTutorialOpen(true);
-              setTutorialSeen(true);
-              try {
-                localStorage.setItem('tarot_tutorial_seen', '1');
-              } catch {
-                /* 隐私模式下拿不到 localStorage，忽略即可 */
-              }
-            }}
-          >
-            {tutorialSeen ? '✦ 怎么玩' : '✦ 第一次来？怎么玩'}
-          </button>
+          <div className={styles.paperLinks}>
+            <button
+              type="button"
+              className={styles.howTo}
+              onClick={() => {
+                setTutorialOpen(true);
+                setTutorialSeen(true);
+                try {
+                  localStorage.setItem('tarot_tutorial_seen', '1');
+                } catch {
+                  /* 隐私模式下拿不到 localStorage，忽略即可 */
+                }
+              }}
+            >
+              {tutorialSeen ? '✦ 怎么玩' : '✦ 第一次来？怎么玩'}
+            </button>
+          </div>
           <p className={styles.footNote}>写了，落了印，就不再改。</p>
         </div>
 

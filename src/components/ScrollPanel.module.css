@@ -616,6 +616,12 @@
   font-size: 13px;
 }
 
+/* 是非题 / 二选一：只是问法建议，颜色比错误轻 */
+.verdictHint {
+  color: rgba(43, 29, 18, 0.66);
+  font-size: 13px;
+}
+
 .seal {
   width: 72px;
   height: 72px;
@@ -909,5 +915,45 @@
   .howTo {
     margin-top: 14px;
     font-size: 12px;
+  }
+}
+/* 羊皮纸底部入口：怎么玩 / 设置 一行 */
+.paperLinks {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  margin-top: 4px;
+}
+.paperLinks .howTo {
+  margin-top: 0;
+}
+/* 羊皮纸左上角：设置入口 */
+.paperSettings {
+  position: absolute;
+  top: 14px;
+  left: 20px;
+  z-index: 4;
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  font-family: var(--font-zh);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: rgba(120, 78, 46, 0.72);
+  cursor: pointer;
+}
+.paperSettings:hover,
+.paperSettings:focus-visible {
+  color: rgba(96, 52, 24, 0.95);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  outline: none;
+}
+@media (max-width: 480px) {
+  .paperSettings {
+    top: 10px;
+    left: 14px;
+    font-size: 10.5px;
   }
 }

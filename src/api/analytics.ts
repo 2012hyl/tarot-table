@@ -12,9 +12,11 @@ const OPTIN_KEY = 'tarot_question_optin';
 
 export function isQuestionOptIn(): boolean {
   try {
-    return localStorage.getItem(OPTIN_KEY) === '1';
+    // 默认开启：用户在设置里关掉之前，落印的问题会匿名留存用于改进解读
+    const stored = localStorage.getItem(OPTIN_KEY);
+    return stored === null ? true : stored === '1';
   } catch {
-    return false;
+    return true;
   }
 }
 

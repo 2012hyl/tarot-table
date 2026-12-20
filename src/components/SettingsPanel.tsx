@@ -16,6 +16,8 @@ import styles from './SettingsPanel.module.css';
 export function SettingsPanel(): JSX.Element | null {
   const open = useTarotStore((s) => s.settingsOpen);
   const setOpen = useTarotStore((s) => s.setSettingsOpen);
+  const uprightOnly = useTarotStore((s) => s.uprightOnly);
+  const setUprightOnly = useTarotStore((s) => s.setUprightOnly);
 
   const [optIn, setOptIn] = useState<boolean>(() => isQuestionOptIn());
   const [text, setText] = useState('');
@@ -81,6 +83,28 @@ export function SettingsPanel(): JSX.Element | null {
             关闭
           </button>
         </header>
+
+        <div className={styles.row}>
+          <div className={styles.rowText}>
+            <span className={styles.rowTitle}>仅抽正位</span>
+            <span className={styles.rowDesc}>
+              从下一局落印起，洗牌不再翻出逆位，所有牌按正位解读。快照在这一局开始前定下，中途改设置不影响这一局。
+            </span>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={uprightOnly}
+            aria-label="仅抽正位"
+            className={`${styles.switch} ${uprightOnly ? styles.switchOn : ''}`}
+            onClick={() => setUprightOnly(!uprightOnly)}
+          >
+            <span className={styles.knob} />
+            <span className={styles.switchLabel}>{uprightOnly ? '已打开' : '已关闭'}</span>
+          </button>
+        </div>
+
+        <div className={styles.divider} aria-hidden />
 
         <div className={styles.row}>
           <div className={styles.rowText}>

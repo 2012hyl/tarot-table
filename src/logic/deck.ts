@@ -177,6 +177,14 @@ export function validateQuestion(raw: string): QuestionVerdict {
 }
 
 /**
+ * 「问法建议」≠「硬拦」：是非题与二选一可以照常问，
+ * 牌会在解读里展开「它会怎么发展」，改写只是可选的提示。
+ */
+export function isAdvisoryReason(reason: string | null | undefined): boolean {
+  return reason === 'yes-no' || reason === 'yes-no-alt';
+}
+
+/**
  * 本地把「是非题」改写成开放问句——不联网也能给建议。
  * 只做词形替换，不编新信息；改不出来就返回 null，交给后端再试。
  */

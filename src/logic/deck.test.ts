@@ -7,6 +7,7 @@ import {
   cutTwo,
   validateQuestion,
   countCjk,
+  isAdvisoryReason,
 } from './deck';
 import { FULL_DECK } from './catalog';
 
@@ -94,5 +95,22 @@ describe('朝向规则', () => {
     const rest = pile.slice(5);
     const { pile: next } = cutTwo(pile, 5);
     expect(next.map((p) => p.def.id)).toEqual([...rest, ...top].map((p) => p.def.id));
+  });
+});
+
+describe('建议性校验原因', () => {
+  it('是非题/二选一只给建议，不拦提交', () => {
+    expect(isAdvisoryReason('yes-no')).toBe(true);
+    expect(isAdvisoryReason('yes-no-alt')).toBe(true);
+    expect(validateQuestion('这次考试会不会顺利').reason).toBe('yes-no');
+    expect(validateQuestion('是该换工作还是留下').reason).toBe('yes-no-alt');
+  });
+
+  it('其他原因仍需拦截', () => {
+    expect(isAdvisoryReason('empty')).toBe(false);
+    expect(isAdvisoryReason('too-short')).toBe(false);
+    expect(isAdvisoryReason('concrete')).toBe(false);
+    expect(isAdvisoryReason('taboo')).toBe(false);
+    expect(isAdvisoryReason('crisis')).toBe(false);
   });
 });

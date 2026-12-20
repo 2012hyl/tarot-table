@@ -35,6 +35,12 @@ interface TarotState {
   /** 洗牌这一步的用力程度（0~1）：搓得越急，翻面比例越高（逆位越多）。 */
   shuffleStrength: number;
   setShuffleStrength(strength: number): void;
+  /** 偏好：只抽正位（在设置里切换，下一局落印时生效）。 */
+  uprightOnly: boolean;
+  /** 本局落印时记下的「仅正位」快照：整局一致，中途改设置不影响这一局。 */
+  activeUprightOnly: boolean;
+  setUprightOnly(uprightOnly: boolean): void;
+  snapshotUprightOnly(): void;
   /** 当前步骤里连续失败（牌被送回、切得不够深等）的次数：用来升级提示语。 */
   stepFails: number;
   noteStepFail(): void;
@@ -64,6 +70,15 @@ interface TarotState {
 
 const MAX_EVENTS = 6;
 
+/** 读一个本地开关：隐私模式/测试环境下拿不到 localStorage 时按关闭处理。 */
+function readLocalFlag(key: string): boolean {
+  try {
+    return typeof localStorage !== 'undefined' && localStorage.getItem(key) === '1';
+  } catch {
+    return false;
+  }
+}
+
 export type Phase = 'opening' | 'table';
 
 /** 设问后的仪式步骤：洗牌 → 切牌 → 转向 → 抽牌（洗牌开始后问题锁定）。 */
@@ -85,6 +100,17 @@ export const useTarotStore = create<TarotState>()((set, get) => ({
   readingFor: 'self',
   shuffleStrength: 0.5,
   setShuffleStrength: (shuffleStrength) => set({ shuffleStrength }),
+  uprightOnly: readLocalFlag('tarot_upright_only'),
+  activeUprightOnly: readLocalFlag('tarot_upright_only'),
+  setUprightOnly: (uprightOnly) => {
+    try {
+      localStorage.setItem('tarot_upright_only', uprightOnly ? '1' : '0');
+    } catch {
+      /* 拿不到 localStorage 时只影响持久化，不改本次设置 */
+    }
+    set({ uprightOnly });
+  },
+  snapshotUprightOnly: () => set((s) => ({ activeUprightOnly: s.uprightOnly })),
   stepFails: 0,
   noteStepFail: () => set((s) => ({ stepFails: s.stepFails + 1 })),
   resetStepFails: () => set({ stepFails: 0 }),

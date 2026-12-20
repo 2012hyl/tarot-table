@@ -54,9 +54,9 @@ const SANCTUARY: SpreadDef = {
   tier: 'core',
   description: '最基础：过去 → 现在 → 未来。',
   positions: [
-    { id: 'past', label: '过去', meaning: '原因 / 基础 / 已经发生', x: 0.12, y: 0.55, drawOrder: 1, readOrder: 1 },
-    { id: 'now', label: '现在', meaning: '现状 / 核心矛盾', x: 0.5, y: 0.55, drawOrder: 2, readOrder: 2 },
-    { id: 'future', label: '未来', meaning: '结果 / 趋势', x: 0.88, y: 0.55, drawOrder: 3, readOrder: 3 },
+    { id: 'past', label: '过去', meaning: '形成眼下局面的原因 / 基础 / 已经发生的事', x: 0.12, y: 0.55, drawOrder: 1, readOrder: 1 },
+    { id: 'now', label: '现在', meaning: '当下的处境与核心张力', x: 0.5, y: 0.55, drawOrder: 2, readOrder: 2 },
+    { id: 'future', label: '未来', meaning: '如果眼下这些条件继续，事情可能怎么发展（条件性，不是定局）', x: 0.88, y: 0.55, drawOrder: 3, readOrder: 3 },
   ],
 };
 
